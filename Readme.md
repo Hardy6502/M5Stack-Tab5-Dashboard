@@ -2,6 +2,11 @@
 
 Ein hochperformantes, vollständig lokalisiertes 24/7-Dauer-Dashboard (Deutsch, English, Español) für das **M5Stack Tab5** (`1280 × 720` Touch-Display) auf Basis von **ESP32-P4**, **ESP32-C6** (`esp_hosted` SDIO) und **LVGL 9**.
 
+<p align="center">
+  <img src="Screenshots/Mainscreen.png" alt="M5Stack Tab5 Dashboard Screenshot" width="750">
+</p>
+
+
 ![PlatformIO](https://shields.io)
 ![LVGL](https://shields.io)
 ![Languages](https://shields.io)

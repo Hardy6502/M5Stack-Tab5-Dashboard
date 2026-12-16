@@ -30,5 +30,7 @@
 #define LV_USE_BTNMATRIX 1
 #define LV_USE_IMAGE 1
 #define LV_USE_LODEPNG 1
+#define LV_USE_SNAPSHOT 1
+
 
 #endif

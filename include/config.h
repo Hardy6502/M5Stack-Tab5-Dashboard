@@ -82,6 +82,7 @@ extern float hourlyTemps5d[120];
 extern int   hourlyRain5d[120];
 extern char  dayLabels5d[5][16];
 extern int   selectedChartDay;
+extern volatile bool pendingScreenshot;
 
 void loadSettings();
 void saveSettings();
@@ -110,5 +111,7 @@ void updateClockAndNightMode();
 void updateBatteryLabel();
 void refreshSystemTab();
 void updateSelectedStationsLabel();
+bool saveScreenshotToSD();
+
 
 #endif // CONFIG_H

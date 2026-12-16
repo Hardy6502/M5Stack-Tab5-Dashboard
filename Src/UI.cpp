@@ -2,6 +2,8 @@
 #include <M5Unified.h>
 #include <WiFi.h>
 #include <LittleFS.h>
+#include <SD_MMC.h>
+#include <esp_task_wdt.h>
 #include <time.h>
 
 #if __has_include("esp_hosted.h")
@@ -519,7 +521,6 @@ void applyActiveLanguage()
         lv_label_set_text(lbl_indoor_env, inBuf);
     }
 
-    // Setup-Screen komplett mitlokalisieren
     if (lbl_setup_title)
         lv_label_set_text(lbl_setup_title, tr(l, STR_SETUP_TITLE));
     if (lbl_setup_cancel)
@@ -1015,6 +1016,19 @@ static void refresh_btn_cb(lv_event_t *e)
         fetchAllData();
     }
 }
+// ==========================================
+// 8. OFFLINE-SCREENSHOT AUSLÖSER (FÜR LOOP)
+// ==========================================
+volatile bool pendingScreenshot = false;
+
+static void screenshot_click_cb(lv_event_t *e) {
+    if (lv_event_get_code(e) == LV_EVENT_CLICKED) {
+        M5.Speaker.tone(1200, 30);
+        pendingScreenshot = true;
+    }
+}
+
+
 void buildSetupScreen()
 {
     uint8_t l = appCfg.lang_idx;
@@ -1026,6 +1040,8 @@ void buildSetupScreen()
     lv_obj_set_style_text_font(lbl_setup_title, &lv_font_montserrat_28, 0);
     lv_obj_set_style_text_color(lbl_setup_title, lv_color_hex(0xFFFFFF), 0);
     lv_obj_set_pos(lbl_setup_title, 30, 18);
+    lv_obj_set_clickable(lbl_setup_title, true);
+    lv_obj_add_event_cb(lbl_setup_title, screenshot_click_cb, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *btn_back = lv_button_create(scr_setup);
     lv_obj_set_size(btn_back, 150, 44);
@@ -1171,12 +1187,10 @@ void buildSetupScreen()
     lv_label_set_text(lbl_fuel2_hdr, tr(l, STR_FUEL2_LBL));
     lv_obj_set_style_text_color(lbl_fuel2_hdr, lv_color_hex(0x94A3B8), 0);
     lv_obj_set_pos(lbl_fuel2_hdr, 220, 12);
-
     dd_fuel2 = lv_dropdown_create(tab_fuel);
     lv_dropdown_set_options(dd_fuel2, "Super E5\nSuper E10\nDiesel");
     lv_obj_set_size(dd_fuel2, 180, 46);
     lv_obj_set_pos(dd_fuel2, 220, 40);
-
     lv_obj_t *btn_tk_search = lv_button_create(tab_fuel);
     lv_obj_set_size(btn_tk_search, 260, 46);
     lv_obj_set_pos(btn_tk_search, 430, 40);
@@ -1185,7 +1199,6 @@ void buildSetupScreen()
     lbl_btn_tk_search = lv_label_create(btn_tk_search);
     lv_label_set_text(lbl_btn_tk_search, tr(l, STR_BTN_SEARCH_10KM));
     lv_obj_center(lbl_btn_tk_search);
-
     lv_obj_t *btn_tk_clear = lv_button_create(tab_fuel);
     lv_obj_set_size(btn_tk_clear, 160, 46);
     lv_obj_set_pos(btn_tk_clear, 710, 40);
@@ -1194,13 +1207,11 @@ void buildSetupScreen()
     lbl_btn_tk_clear = lv_label_create(btn_tk_clear);
     lv_label_set_text(lbl_btn_tk_clear, tr(l, STR_BTN_CLEAR_LIST));
     lv_obj_center(lbl_btn_tk_clear);
-
     lbl_tk_status = lv_label_create(tab_fuel);
     lv_label_set_text(lbl_tk_status, tr(l, STR_TK_PROMPT));
     lv_obj_set_style_text_font(lbl_tk_status, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(lbl_tk_status, lv_color_hex(0xFBBF24), 0);
     lv_obj_set_pos(lbl_tk_status, 15, 102);
-
     for (int i = 0; i < 6; i++)
     {
         btn_found[i] = lv_button_create(tab_fuel);
@@ -1209,20 +1220,17 @@ void buildSetupScreen()
         lv_obj_set_style_bg_color(btn_found[i], lv_color_hex(0x334155), 0);
         lv_obj_set_hidden(btn_found[i], true);
         lv_obj_add_event_cb(btn_found[i], select_found_station_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-
         lbl_found[i] = lv_label_create(btn_found[i]);
         lv_label_set_text(lbl_found[i], "");
         lv_obj_set_style_text_font(lbl_found[i], &lv_font_montserrat_16, 0);
         lv_obj_align(lbl_found[i], LV_ALIGN_LEFT_MID, 10, 0);
     }
-
     lbl_selected_list = lv_label_create(tab_fuel);
     lv_label_set_text(lbl_selected_list, tr(l, STR_SELECTED_ST_HDR));
     lv_obj_set_style_text_font(lbl_selected_list, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(lbl_selected_list, lv_color_hex(0x4ADE80), 0);
     lv_obj_set_style_text_line_space(lbl_selected_list, 16, 0);
     lv_obj_set_pos(lbl_selected_list, 665, 140);
-
     // TAB 3: SYSTEM
     lbl_sys_left = lv_label_create(tab_sys);
     lv_label_set_text(lbl_sys_left, "Loading hardware...");
@@ -1230,7 +1238,6 @@ void buildSetupScreen()
     lv_obj_set_style_text_color(lbl_sys_left, lv_color_hex(0xE2E8F0), 0);
     lv_obj_set_style_text_line_space(lbl_sys_left, 18, 0);
     lv_obj_set_pos(lbl_sys_left, 20, 20);
-
     lbl_sys_right = lv_label_create(tab_sys);
     lv_label_set_text(lbl_sys_right, "Loading network...");
     lv_obj_set_style_text_font(lbl_sys_right, &lv_font_montserrat_20, 0);
@@ -1258,6 +1265,8 @@ void buildDashboard()
     lv_obj_set_style_text_font(lbl_clock, &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(lbl_clock, lv_color_hex(0x38BDF8), 0);
     lv_obj_set_pos(lbl_clock, 240, 26);
+    lv_obj_set_clickable(lbl_clock, true);
+    lv_obj_add_event_cb(lbl_clock, screenshot_click_cb, LV_EVENT_CLICKED, NULL);
     lbl_battery = lv_label_create(scr_main);
     lv_label_set_text(lbl_battery, "Bat: --%");
     lv_obj_set_style_text_font(lbl_battery, &lv_font_montserrat_16, 0);
