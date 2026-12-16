@@ -1,0 +1,54 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//M5Stack Tab5 Dashboard//Waste Collection Sample//DE
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Sample Waste Collection Calendar
+X-WR-TIMEZONE:Europe/Berlin
+
+BEGIN:VEVENT
+UID:sample-2026-01@tab5-dashboard
+DTSTAMP:20260101T060000Z
+DTSTART;VALUE=DATE:20261217
+DTEND;VALUE=DATE:20261218
+SUMMARY:Restmuelltonne
+DESCRIPTION:Beispieltermin (Morgen -> wird auf dem Tab5 in Sonnengelb angezeigt)
+END:VEVENT
+
+BEGIN:VEVENT
+UID:sample-2026-02@tab5-dashboard
+DTSTAMP:20260101T060000Z
+DTSTART;VALUE=DATE:20261221
+DTEND;VALUE=DATE:20261222
+SUMMARY:Biotonne
+DESCRIPTION:Beispieltermin (Zukuenftig -> wird auf dem Tab5 in Hellblau angezeigt)
+END:VEVENT
+
+BEGIN:VEVENT
+UID:sample-2026-03@tab5-dashboard
+DTSTAMP:20260101T060000Z
+DTSTART;VALUE=DATE:20261221
+DTEND;VALUE=DATE:20261222
+SUMMARY:Gelber Sack / Gelbe Tonne
+DESCRIPTION:Mehrere Abholungen am selben Tag werden automatisch mit '+' kombiniert
+END:VEVENT
+
+BEGIN:VEVENT
+UID:sample-2026-04@tab5-dashboard
+DTSTAMP:20260101T060000Z
+DTSTART;VALUE=DATE:20261228
+DTEND;VALUE=DATE:20261229
+SUMMARY:Papiertonne
+DESCRIPTION:Beispieltermin fuer Altpapier
+END:VEVENT
+
+BEGIN:VEVENT
+UID:sample-2027-01@tab5-dashboard
+DTSTAMP:20260101T060000Z
+DTSTART;VALUE=DATE:20270104
+DTEND;VALUE=DATE:20270105
+SUMMARY:Restmuelltonne + Biotonne
+DESCRIPTION:Beispieltermin fuer den Jahreswechsel in Calender_2027.ics
+END:VEVENT
+
+END:VCALENDAR

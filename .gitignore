@@ -1,0 +1,29 @@
+# ==========================================
+# Zugangsdaten & API-Keys (Wichtig!)
+# ==========================================
+include/Secrets.h
+include/WLAN.h
+
+# ==========================================
+# PlatformIO Build- & Cache-Verzeichnisse
+# ==========================================
+.pio/
+.pioenvs/
+.piolibdeps/
+.clangd/
+.cache/
+
+# ==========================================
+# VS Code & Betriebssystem-Dateien
+# ==========================================
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+.DS_Store
+Thumbs.db
+*.tmp
+URL.html
+
+# Persönliche Abfuhrkalender ausschließen (Vorlage bleibt erhalten!)
+data/Calender_*.ics
+!data/Sample_Calender.ics
