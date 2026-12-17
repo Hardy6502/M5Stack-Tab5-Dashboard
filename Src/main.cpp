@@ -2,7 +2,6 @@
 #include <M5Unified.h>
 #include <ArduinoOTA.h>
 #include <esp_task_wdt.h>
-#include <SD_MMC.h>
 
 // ==========================================
 // GLOBALE ZUSTANDSVARIABLEN
@@ -67,94 +66,6 @@ static uint32_t my_tick_get_cb(void)
     return millis();
 }
 
-static void executeSdScreenshot()
-{
-    setCpuFrequencyMhz(CPU_FREQ_TURBO_MHZ);
-    esp_task_wdt_reset();
-
-    // Tab5 microSD-Pins (4-Bit SDIO)
-    SD_MMC.setPins(43, 44, 39, 40, 41, 42);
-    if (!SD_MMC.begin("/sdcard", true, false, SDMMC_FREQ_DEFAULT))
-    {
-        M5.Speaker.tone(400, 150);
-        setCpuFrequencyMhz(CPU_FREQ_IDLE_MHZ);
-        return;
-    }
-
-    char filename[32] = {0};
-    for (int i = 1; i <= 999; i++)
-    {
-        snprintf(filename, sizeof(filename), "/screen_%03d.bmp", i);
-        if (!SD_MMC.exists(filename))
-            break;
-    }
-
-    File file = SD_MMC.open(filename, FILE_WRITE);
-    if (!file)
-    {
-        SD_MMC.end();
-        M5.Speaker.tone(400, 150);
-        setCpuFrequencyMhz(CPU_FREQ_IDLE_MHZ);
-        return;
-    }
-
-    uint32_t w = M5.Display.width();
-    uint32_t h = M5.Display.height();
-    uint32_t rowBytes = w * 3;
-    uint32_t padSize = (4 - (rowBytes % 4)) % 4;
-    uint32_t imgSize = (rowBytes + padSize) * h;
-    uint32_t fileSize = 54 + imgSize;
-
-    uint8_t *lineBuf = (uint8_t *)heap_caps_malloc(rowBytes + 8, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    if (!lineBuf)
-    {
-        file.close();
-        SD_MMC.end();
-        M5.Speaker.tone(400, 150);
-        setCpuFrequencyMhz(CPU_FREQ_IDLE_MHZ);
-        return;
-    }
-
-    uint8_t bmpHeader[54] = {
-        'B', 'M',
-        (uint8_t)(fileSize), (uint8_t)(fileSize >> 8), (uint8_t)(fileSize >> 16), (uint8_t)(fileSize >> 24),
-        0, 0, 0, 0,
-        54, 0, 0, 0,
-        40, 0, 0, 0,
-        (uint8_t)(w), (uint8_t)(w >> 8), (uint8_t)(w >> 16), (uint8_t)(w >> 24),
-        (uint8_t)(h), (uint8_t)(h >> 8), (uint8_t)(h >> 16), (uint8_t)(h >> 24),
-        1, 0, 24, 0, 0, 0, 0, 0,
-        (uint8_t)(imgSize), (uint8_t)(imgSize >> 8), (uint8_t)(imgSize >> 16), (uint8_t)(imgSize >> 24),
-        0x13, 0x0B, 0, 0, 0x13, 0x0B, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    file.write(bmpHeader, 54);
-
-    uint8_t pad[4] = {0, 0, 0, 0};
-    for (int y = (int)h - 1; y >= 0; y--)
-    {
-        M5.Display.readRect(0, y, w, 1, (lgfx::rgb888_t *)lineBuf);
-        for (uint32_t x = 0; x < w; x++)
-        {
-            uint8_t tmp = lineBuf[x * 3];
-            lineBuf[x * 3] = lineBuf[x * 3 + 2];
-            lineBuf[x * 3 + 2] = tmp;
-        }
-        file.write(lineBuf, rowBytes);
-        if (padSize > 0)
-            file.write(pad, padSize);
-        if ((y & 0x3F) == 0)
-            esp_task_wdt_reset();
-    }
-
-    free(lineBuf);
-    file.close();
-    SD_MMC.end();
-
-    M5.Speaker.tone(1600, 60);
-    delay(70);
-    M5.Speaker.tone(1900, 80);
-    setCpuFrequencyMhz(CPU_FREQ_IDLE_MHZ);
-}
-
 // ==========================================
 // SETUP & HAUPTSCHLEIFE (24/7)
 // ==========================================
@@ -204,7 +115,6 @@ void setup()
     applyActiveTheme();
     applyActiveLanguage();
 
-    // Ersten Sensor-Check & Kalender-Scan sofort ausführen
     updateEnv3Sensor();
     updateBatteryLabel();
     fetchTrashCalendar();
@@ -295,11 +205,5 @@ void loop()
     }
 
     lv_timer_handler();
-
-    if (pendingScreenshot)
-    {
-        pendingScreenshot = false;
-        executeSdScreenshot();
-    }
     delay(5);
 }

@@ -79,11 +79,12 @@ enum StringId {
     STR_SYS_NET_FMT,
     STR_SYS_CONN,
     STR_SYS_DISC,
-    // Wi-Fi Scan & ENV.III
+    // Wi-Fi Scan, ENV.III & Screenshot Toggle
     STR_BTN_WIFI_SCAN,
     STR_WIFI_SCANNING,
     STR_WIFI_NONE_FOUND,
     STR_INDOOR_FMT,
+    STR_LBL_SCREENSHOT,
     STR_COUNT
 };
 
@@ -114,7 +115,8 @@ static const char* const LANG_STRINGS[3][STR_COUNT] = {
         "WLAN-Status:  %s (%d dBm, Ch %ld)\nIP / OTA:     %s (m5stack-tab5.local)\nNTP-Server:   %s\nSensor/Icons: %s\nMAC-Adresse:  %s\nC6-Firmware:  %s",
         "Verbunden", "Getrennt",
         "Scan", "Suche WLAN-Netze...", "Keine WLAN-Netze gefunden.",
-        "Innen: %.1f C | %.0f%%"
+        "Innen: %.1f C | %.0f%%",
+        "SD-Screenshots:"
     },
     // 1: ENGLISH
     {
@@ -142,7 +144,8 @@ static const char* const LANG_STRINGS[3][STR_COUNT] = {
         "Wi-Fi Status: %s (%d dBm, Ch %ld)\nIP / OTA:     %s (m5stack-tab5.local)\nNTP Server:   %s\nSensor/Icons: %s\nMAC Address:  %s\nC6 Firmware:  %s",
         "Connected", "Disconnected",
         "Scan", "Scanning Wi-Fi...", "No Wi-Fi networks found.",
-        "Indoor: %.1f C | %.0f%%"
+        "Indoor: %.1f C | %.0f%%",
+        "SD Screenshots:"
     },
     // 2: ESPAÑOL
     {
@@ -170,7 +173,8 @@ static const char* const LANG_STRINGS[3][STR_COUNT] = {
         "Estado Wi-Fi: %s (%d dBm, Ch %ld)\nIP / OTA:     %s (m5stack-tab5.local)\nServidor NTP: %s\nSensor/Iconos:%s\nDireccion MAC:%s\nFirmware C6:  %s",
         "Conectado", "Desconectado",
         "Buscar", "Buscando redes Wi-Fi...", "No se encontraron redes.",
-        "Interior: %.1f C | %.0f%%"
+        "Interior: %.1f C | %.0f%%",
+        "Capturas SD:"
     }
 };
 

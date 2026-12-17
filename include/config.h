@@ -57,6 +57,7 @@ struct AppConfig {
     String fuel2;
     uint8_t theme_idx;
     uint8_t lang_idx;
+    bool    enable_screenshot;
     String trash_note;
     int32_t wifi_ch;
     uint8_t bssid[6];
@@ -76,13 +77,13 @@ extern bool hasLittleFsIcons;
 extern bool hasEnv3Sensor;
 extern float env3Temp;
 extern float env3Hum;
+extern volatile bool pendingScreenshot;
 extern unsigned long lastTouchActivityMs;
 
 extern float hourlyTemps5d[120];
 extern int   hourlyRain5d[120];
 extern char  dayLabels5d[5][16];
 extern int   selectedChartDay;
-extern volatile bool pendingScreenshot;
 
 void loadSettings();
 void saveSettings();
@@ -111,7 +112,5 @@ void updateClockAndNightMode();
 void updateBatteryLabel();
 void refreshSystemTab();
 void updateSelectedStationsLabel();
-bool saveScreenshotToSD();
-
 
 #endif // CONFIG_H

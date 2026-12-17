@@ -13,7 +13,6 @@
 #include <ctype.h>
 #include <esp_task_wdt.h>
 
-// Externe UI-Referenzen aus UI.cpp
 extern lv_obj_t *lbl_city_header;
 extern lv_obj_t *lbl_status;
 extern lv_obj_t *lbl_cur_temp;
@@ -81,7 +80,6 @@ static uint8_t sht30Crc8(const uint8_t *data, int len)
 
 void updateEnv3Sensor()
 {
-    // Prüfen, ob SHT30 (0x44) auf dem externen Grove-I2C-Bus antwortet
     if (!M5.Ex_I2C.scanID(0x44))
     {
         if (hasEnv3Sensor)
@@ -95,7 +93,6 @@ void updateEnv3Sensor()
         return;
     }
 
-    // Single-Shot High-Repeatability Messung auslösen (0x2C, 0x06)
     uint8_t cmd[2] = {0x2C, 0x06};
     if (!M5.Ex_I2C.writeRegister(0x44, cmd[0], &cmd[1], 1, 100000))
     {
@@ -106,7 +103,6 @@ void updateEnv3Sensor()
     uint8_t raw[6] = {0};
     if (!M5.Ex_I2C.readRegister(0x44, 0x00, raw, 6, 100000))
     {
-        // Direktes Lesen ohne Register-Byte (Standard für SHT30)
         if (!M5.Ex_I2C.start(0x44, true, 100000) || !M5.Ex_I2C.read(raw, 6, true))
         {
             M5.Ex_I2C.stop();
@@ -159,6 +155,7 @@ void loadSettings()
     appCfg.theme_idx = prefs.getUChar("theme", 0);
     appCfg.lang_idx = prefs.getUChar("lang", 0);
     appCfg.trash_note = prefs.getString("trash", "");
+
     if (appCfg.theme_idx > 4)
         appCfg.theme_idx = 0;
     if (appCfg.lang_idx > 2)
@@ -396,26 +393,20 @@ static bool performHttpsGet(const char *host, const char *uri, String &outPayloa
 {
     if (WiFi.status() != WL_CONNECTED)
         return false;
-
     esp_task_wdt_reset();
-
     WiFiClientSecure client;
     client.setInsecure();
     client.setTimeout(HTTP_TIMEOUT_MS / 1000);
-
     HTTPClient http;
     http.setConnectTimeout(HTTP_TIMEOUT_MS);
     http.setTimeout(HTTP_TIMEOUT_MS);
     http.setReuse(false);
-
     if (!http.begin(client, host, 443, uri, true))
     {
         return false;
     }
-
     int httpCode = http.GET();
     esp_task_wdt_reset();
-
     bool success = false;
     if (httpCode == HTTP_CODE_OK)
     {
@@ -429,7 +420,6 @@ static bool performHttpsGet(const char *host, const char *uri, String &outPayloa
     http.end();
     return success;
 }
-
 static String urlEncode(const String &str)
 {
     String encoded = "";
@@ -453,7 +443,6 @@ static String urlEncode(const String &str)
     }
     return encoded;
 }
-
 // ==========================================
 // 4. GEOCODING, TANKERKÖNIG & ICS-KALENDER
 // ==========================================
@@ -465,55 +454,45 @@ bool lookupCityCoordinates(const String &cityName, String &outMsg)
         return false;
     }
     BusyGuard guard(isNetworkBusy);
-
     if (WiFi.status() != WL_CONNECTED)
     {
         outMsg = "No WiFi!";
         return false;
     }
-
     char host[32];
     snprintf(host, sizeof(host), "geocoding-api.%s", "open-meteo.com");
-
     const char *apiLang = (appCfg.lang_idx == LANG_EN) ? "en" : ((appCfg.lang_idx == LANG_ES) ? "es" : "de");
     String uri = "/v1/search?name=" + urlEncode(cityName) + "&count=1&language=" + String(apiLang) + "&format=json";
     String payload;
-
     if (!performHttpsGet(host, uri.c_str(), payload))
     {
         outMsg = "Connection / Timeout Error.";
         return false;
     }
-
     JsonDocument doc;
     if (deserializeJson(doc, payload) != DeserializationError::Ok || doc["results"].size() == 0)
     {
         outMsg = tr(appCfg.lang_idx, STR_CITY_NOT_FOUND);
         return false;
     }
-
     float lat = doc["results"][0]["latitude"] | 0.0f;
     float lon = doc["results"][0]["longitude"] | 0.0f;
     const char *foundName = doc["results"][0]["name"] | cityName.c_str();
     const char *country = doc["results"][0]["country"] | "";
-
     if (!isfinite(lat) || !isfinite(lon) || (lat == 0.0f && lon == 0.0f))
     {
         outMsg = "Invalid coordinates.";
         return false;
     }
-
     appCfg.city = String(foundName);
     appCfg.lat = String(lat, 4);
     appCfg.lon = String(lon, 4);
-
     char msgBuf[112];
     snprintf(msgBuf, sizeof(msgBuf), "OK: %s (%s) -> Lat: %s | Lon: %s",
              foundName, country, appCfg.lat.c_str(), appCfg.lon.c_str());
     outMsg = String(msgBuf);
     return true;
 }
-
 static const char *formatFuelLabel(const String &fuelType)
 {
     if (fuelType == "e5")
@@ -522,13 +501,11 @@ static const char *formatFuelLabel(const String &fuelType)
         return "E10";
     return "Diesel";
 }
-
 void searchNearbyStations()
 {
     if (isNetworkBusy)
         return;
     BusyGuard guard(isNetworkBusy);
-
     if (WiFi.status() != WL_CONNECTED)
     {
         lv_label_set_text(lbl_tk_status, "No WiFi!");
@@ -539,36 +516,29 @@ void searchNearbyStations()
         lv_label_set_text(lbl_tk_status, "Missing API-Key in Secrets.h!");
         return;
     }
-
     lv_label_set_text(lbl_tk_status, tr(appCfg.lang_idx, STR_TK_SEARCHING));
     lv_timer_handler();
-
     char host[32];
     snprintf(host, sizeof(host), "creativecommons.%s", "tankerkoenig.de");
-
     char uri[256];
     int uriLen = snprintf(uri, sizeof(uri), "/json/list.php?lat=%s&lng=%s&rad=10&sort=dist&type=all&apikey=%s",
                           appCfg.lat.c_str(), appCfg.lon.c_str(), appCfg.tk_key.c_str());
     if (uriLen < 0 || uriLen >= (int)sizeof(uri))
         return;
-
     String payload;
     if (!performHttpsGet(host, uri, payload))
     {
         lv_label_set_text(lbl_tk_status, "Timeout / API Error");
         return;
     }
-
     JsonDocument doc;
     if (deserializeJson(doc, payload) != DeserializationError::Ok || !(doc["ok"] | false))
     {
         lv_label_set_text(lbl_tk_status, "API Error (check key/coords)");
         return;
     }
-
     JsonArray stations = doc["stations"];
     searchResultCount = 0;
-
     for (JsonObject st : stations)
     {
         if (searchResultCount >= 6)
@@ -578,27 +548,22 @@ void searchNearbyStations()
         searchResults[searchResultCount].name = String(st["name"] | "");
         searchResults[searchResultCount].place = String(st["place"] | "");
         searchResults[searchResultCount].dist = st["dist"] | 0.0f;
-
         String btnTxt = searchResults[searchResultCount].brand;
         if (btnTxt.length() == 0)
             btnTxt = searchResults[searchResultCount].name;
         btnTxt += " (" + searchResults[searchResultCount].place + ", " + String(searchResults[searchResultCount].dist, 1) + " km)";
-
         lv_label_set_text(lbl_found[searchResultCount], btnTxt.c_str());
         lv_obj_set_hidden(btn_found[searchResultCount], false);
         searchResultCount++;
     }
-
     for (int i = searchResultCount; i < 6; i++)
     {
         lv_obj_set_hidden(btn_found[i], true);
     }
-
     char msg[64];
     snprintf(msg, sizeof(msg), tr(appCfg.lang_idx, STR_TK_FOUND_FMT), searchResultCount);
     lv_label_set_text(lbl_tk_status, msg);
 }
-
 void fetchFuelPrices()
 {
     String idsParam = "";
@@ -620,36 +585,28 @@ void fetchFuelPrices()
             lv_label_set_text(lbl_st_price2[i], "");
         }
     }
-
     if (count == 0 || WiFi.status() != WL_CONNECTED || appCfg.tk_key.startsWith("DEIN_"))
         return;
-
     char host[32];
     snprintf(host, sizeof(host), "creativecommons.%s", "tankerkoenig.de");
-
     char uri[256];
     int uriLen = snprintf(uri, sizeof(uri), "/json/prices.php?ids=%s&apikey=%s",
                           idsParam.c_str(), appCfg.tk_key.c_str());
     if (uriLen < 0 || uriLen >= (int)sizeof(uri))
         return;
-
     String payload;
     if (!performHttpsGet(host, uri, payload))
         return;
-
     JsonDocument doc;
     if (deserializeJson(doc, payload) != DeserializationError::Ok || !(doc["ok"] | false))
         return;
-
     JsonObject prices = doc["prices"];
     const char *f1Label = formatFuelLabel(appCfg.fuel1);
     const char *f2Label = formatFuelLabel(appCfg.fuel2);
-
     float p1Vals[2] = {99.0f, 99.0f};
     float p2Vals[2] = {99.0f, 99.0f};
     bool isOpen[2] = {false, false};
     float minP1 = 99.0f;
-
     for (int i = 0; i < 2; i++)
     {
         String id = appCfg.stations[i].id;
@@ -674,33 +631,27 @@ void fetchFuelPrices()
             }
         }
     }
-
     for (int i = 0; i < 2; i++)
     {
         String id = appCfg.stations[i].id;
         if (id.length() <= 5)
             continue;
-
         if (isOpen[i])
         {
             bool isCheapest = (minP1 < 90.0f && fabs(p1Vals[i] - minP1) < 0.0005f);
             String titleStr = isCheapest ? ("* " + appCfg.stations[i].name) : appCfg.stations[i].name;
             lv_label_set_text(lbl_st_name[i], titleStr.c_str());
-
             char b1[32], b2[32];
             if (p1Vals[i] < 90.0f)
                 snprintf(b1, sizeof(b1), "%s: %.3f EUR", f1Label, p1Vals[i]);
             else
                 snprintf(b1, sizeof(b1), "%s: ---", f1Label);
-
             if (p2Vals[i] < 90.0f)
                 snprintf(b2, sizeof(b2), "%s: %.3f EUR", f2Label, p2Vals[i]);
             else
                 snprintf(b2, sizeof(b2), "%s: ---", f2Label);
-
             lv_label_set_text(lbl_st_price1[i], b1);
             lv_label_set_text(lbl_st_price2[i], b2);
-
             if (isCheapest)
             {
                 lv_obj_set_style_text_color(lbl_st_name[i], lv_color_hex(0x22C55E), 0);
@@ -715,7 +666,6 @@ void fetchFuelPrices()
         }
     }
 }
-
 static String sanitizeGermanUmlauts(String txt)
 {
     txt.replace("ä", "ae");
@@ -727,7 +677,6 @@ static String sanitizeGermanUmlauts(String txt)
     txt.replace("ß", "ss");
     return txt;
 }
-
 static bool isValidYyyymmdd(const String &s)
 {
     if (s.length() != 8)
@@ -739,7 +688,6 @@ static bool isValidYyyymmdd(const String &s)
     }
     return true;
 }
-
 static String formatIcsDateLabel(const String &yyyymmdd, const String &todayStr, const String &tomorrowStr)
 {
     if (yyyymmdd == todayStr)

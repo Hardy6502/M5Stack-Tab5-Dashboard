@@ -10,17 +10,19 @@ A high-performance, fully localized 24/7 always-on dashboard (**Deutsch, English
 ![LVGL](https://shields.io)
 ![Languages](https://shields.io)
 
-## Highlights & Features
+## ✨ Highlights & Features
 
-- **Current Weather & Trend Analysis (Open-Meteo):** Real-time temperature, feels-like temperature, humidity, wind speed, surface pressure with a 3-hour barometric trend, sunrise & sunset times, European Air Quality Index (`AQI`), and `UV Index`.
-- **Interactive 5-Day Forecast & 24h Chart:** Tapping any of the 5 daily cards immediately loads its hourly temperature and rain probability curve (including a precipitation mm fallback) into the dual-axis chart. On today's chart, a **vertical red line** marks the exact current time.
-- **DWD Severe Weather Alerts (Bright Sky):** Color-coded live alert banner with scrolling ticker text.
-- **Dedicated Waste Collection Banner (LittleFS `.ics`):** Reads upcoming pickup dates directly from local yearly `.ics` files (`Abfuhrkalender-Waldsolms-YYYY.ics`) in **Light Blue** (upcoming) or **Sunny Yellow** (Today/Tomorrow).
-- **Live Fuel Prices (Tankerkönig):** Monitors up to 2 selectable gas stations within a 10 km radius for E5, E10, or Diesel and automatically highlights the **lowest price in green**.
-- **5 Color Palettes & 3 Languages Live-Switchable:** *Midnight Slate*, *AMOLED Black*, *Warm Espresso*, *Nordic Frost*, and *Summer Breeze*, plus **Deutsch, English, and Español** (including the entire Setup Menu) configurable directly via touchscreen.
-- **24/7 Power & Protection Features:** Automatic night screen-off (brightness `0` between `22:00` and `06:30`, wake-on-touch for 30 seconds), dynamic CPU frequency scaling (`80 MHz` idle / `360 MHz` turbo), Wi-Fi Fast-Connect (`BSSID`/channel caching), hardware watchdog (`15 s`), and password-protected **OTA updates**.
-- **Built-in Wi-Fi Scanner in Setup:** Scans nearby 2.4 GHz Wi-Fi networks directly on the touchscreen (displaying signal strength in `dBm`) and fills in the selected SSID with a single tap.
+- **Real-Time Weather & Trend Analytics (Open-Meteo):** Current temperature, apparent temperature, humidity, wind speed, surface pressure with a 3h barometric trend, sunrise/sunset times, European Air Quality Index (`AQI`), and `UV Index`.
+- **Interactive 5-Day Forecast & 24h Chart:** Tap any daily card to load its hourly temperature and rain probability curve (with precipitation mm fallback). A **red vertical marker line** tracks the current time on today's chart.
 - **Automatic M5Stack ENV.III Support (Plug & Play):** Automatically detects an **ENV.III Sensor** (`SHT30` @ `0x44`) connected to Grove Port A and displays live **indoor temperature and humidity** directly inside the weather card.
+- **DWD Severe Weather Alerts (Bright Sky):** Color-coded live alert banner with smooth circular scrolling text.
+- **Local Waste Collection Calendar (`LittleFS` `.ics`):** Parses local `.ics` schedules (`Calender_YYYY.ics` with automatic year-boundary rollover and included `Sample_Calender.ics` template). Highlights standard pickups in **Light Blue** and Today/Tomorrow pickups in **Sunny Yellow**.
+- **Fuel Price Monitor (Tankerkönig):** Tracks up to 2 selectable gas stations within a 10 km radius for Super E5, Super E10, or Diesel and highlights the lowest price in green.
+- **Full Multi-Language Support (DE / EN / ES):** Switch dynamically between **Deutsch**, **English**, and **Español** at runtime—translating the dashboard, weather descriptions, weekdays, and the complete Setup Menu.
+- **5 Color Palettes (Themes):** *Midnight Slate*, *AMOLED Black*, *Warm Espresso*, *Nordic Frost*, and *Summer Breeze* with theme-adaptive PNG weather icon recoloring.
+- **Built-in Wi-Fi Scanner in Setup:** Scans nearby 2.4 GHz Wi-Fi networks directly on the touchscreen (displaying signal strength in `dBm`) and fills in the selected SSID with a single tap.
+- **24/7 Operation, Night Mode & OTA:** Dynamic CPU scaling (`80 MHz` idle / `360 MHz` turbo), automatic night screen-off (`22:00 – 06:30`), 15s hardware watchdog, Wi-Fi Fast-Connect (`BSSID` cache), and wireless `ArduinoOTA` updates.
+
 
 ## Project Structure
 

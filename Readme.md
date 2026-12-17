@@ -11,17 +11,18 @@ Ein hochperformantes, vollständig lokalisiertes 24/7-Dauer-Dashboard (Deutsch, 
 ![LVGL](https://shields.io)
 ![Languages](https://shields.io)
 
-## Highlights & Funktionen
+## ✨ Highlights & Funktionen
 
-- **Aktuelles Wetter & Trend-Analyse (Open-Meteo):** Echtzeit-Temperatur, gefühlte Temperatur, Luftfeuchtigkeit, Windgeschwindigkeit, Luftdruck mit 3-Stunden-Barometer-Tendenz, Sonnenauf- & -untergang, Luftqualität (`AQI`) und `UV-Index`.
-- **Interaktive 5-Tage-Vorhersage & 24h-Chart:** Antippen einer der 5 Tageskarten lädt sofort den stündlichen Temperatur- und Regenrisiko-Verlauf (inkl. Niederschlags-mm-Fallback) für diesen Tag. Im heutigen Tagesverlauf markiert eine **rote senkrechte Linie** die aktuelle Uhrzeit.
-- **DWD-Unwetterwarnungen (Bright Sky):** Farblich codiertes Live-Warnbanner mit Laufschrift.
-- **Eigenes Müllkalender-Banner (LittleFS `.ics`):** Zeigt den nächsten anstehenden Abholtermin direkt aus den lokalen Jahres-ICS-Dateien (`Abfuhrkalender-Waldsolms-YYYY.ics`) in **Hellblau** (zukünftig) bzw. **Sonnengelb** (Heute/Morgen).
-- **Live-Spritpreise (Tankerkönig):** Überwacht bis zu 2 frei wählbare Tankstellen im 10-km-Umkreis für E5, E10 oder Diesel und hebt den **Bestpreis automatisch in Grün** hervor.
-- **5 Farbpaletten & 3 Sprachen live umschaltbar:** *Midnight Slate*, *AMOLED Black*, *Warm Espresso*, *Nordic Frost* und *Summer Breeze* sowie **Deutsch, English und Español** (inkl. Setup-Menü) direkt über den Touchscreen konfigurierbar.
-- **24/7-Energie- & Schutzfunktionen:** Automatische Nachtabschaltung (Helligkeit `0` zwischen `22:00` und `06:30` Uhr, aufweckbar per Touch für 30 Sekunden), dynamische CPU-Taktung (`80 MHz` Idle / `360 MHz` Turbo), Wi-Fi Fast-Connect (`BSSID`/Kanal-Caching), Hardware-Watchdog (`15 s`) und passwortgeschützte **OTA-Updates**.
-- **Integrierter WLAN-Scanner im Setup:** Scannt verfügbare 2,4-GHz-Netzwerke direkt über den Touchscreen (inkl. Signalstärke in `dBm`) und übernimmt die ausgewählte SSID per Antippen.
+- **Live-Wetter & Trend-Analyse (Open-Meteo):** Aktuelle Temperatur, gefühlte Temperatur, Luftfeuchtigkeit, Windgeschwindigkeit, Luftdruck inkl. 3h-Tendenz, Sonnenauf- & -untergang, Europäischer Luftqualitätsindex (`AQI`) sowie `UV-Index`.
+- **Interaktive 5-Tage-Vorschau & 24h-Chart:** Antippen einer Tageskarte lädt den stündlichen Temperatur- und Regenrisiko-Verlauf (inkl. Niederschlags-Fallback). Eine **rote vertikale Linie** markiert auf der heutigen Kurve die aktuelle Uhrzeit.
 - **Automatische M5Stack ENV.III Unterstützung (Plug & Play):** Erkennt beim Start automatisch einen am Grove Port A angeschlossenen **ENV.III Sensor** (`SHT30` @ `0x44`) und zeigt die reale **Raumtemperatur & Raumluftfeuchtigkeit** direkt in der Wetterkarte an.
+- **DWD-Unwetterwarnungen (Bright Sky):** Farblich codiertes Live-Warnbanner mit flüssiger Laufschrift.
+- **Lokaler Müllkalender (`LittleFS` `.ics`):** Liest lokale `.ics`-Dateien (`Calender_YYYY.ics` inkl. Jahreswechsel-Unterstützung und `Sample_Calender.ics`-Vorlage). Zeigt normale Termine auf **Hellblau** und Heute/Morgen auf **Sonnengelb**.
+- **Spritpreis-Monitor (Tankerkönig):** Überwacht bis zu 2 frei wählbare Tankstellen im 10-km-Umkreis für Super E5, Super E10 oder Diesel und hebt den Bestpreis grün hervor.
+- **Mehrsprachigkeit (DE / EN / ES):** Umschaltung zwischen **Deutsch**, **English** und **Español** zur Laufzeit – inklusive Dashboard, Wetterbeschreibungen, Wochentagen und vollständigem Setup-Menü.
+- **5 Farbpaletten (Themes):** *Midnight Slate*, *AMOLED Black*, *Warm Espresso*, *Nordic Frost* und *Summer Breeze* inkl. thematischer PNG-Icon-Einfärbung.
+- **Integrierter WLAN-Scanner im Setup:** Scannt verfügbare 2,4-GHz-Netzwerke direkt über den Touchscreen (inkl. Signalstärke in `dBm`) und übernimmt die ausgewählte SSID per Antippen.
+- **24/7-Betrieb, Nachtmodus & OTA:** Dynamischer CPU-Takt (`80 MHz` Idle / `360 MHz` Turbo), automatische Nachtabschaltung (`22:00 – 06:30 Uhr`), 15s-Watchdog, WiFi-Fast-Connect (`BSSID`-Cache) und drahtlose `ArduinoOTA`-Updates.
 
 
 ## Projektstruktur
