@@ -2,6 +2,7 @@
 #include <M5Unified.h>
 #include <ArduinoOTA.h>
 #include <esp_task_wdt.h>
+#include <esp_system.h>
 
 // ==========================================
 // GLOBALE ZUSTANDSVARIABLEN
@@ -101,12 +102,27 @@ void setup()
     {
         lv_buf1 = (uint8_t *)malloc(bufSize);
     }
+    if (!lv_buf1)
+    {
+        Serial.println("Critical: LVGL display buffer allocation failed");
+        esp_restart();
+    }
 
     disp = lv_display_create(screenW, screenH);
+    if (!disp)
+    {
+        Serial.println("Critical: LVGL display creation failed");
+        esp_restart();
+    }
     lv_display_set_flush_cb(disp, my_disp_flush);
     lv_display_set_buffers(disp, lv_buf1, NULL, bufSize, LV_DISPLAY_RENDER_MODE_PARTIAL);
 
     lv_indev_t *indev = lv_indev_create();
+    if (!indev)
+    {
+        Serial.println("Critical: LVGL input device creation failed");
+        esp_restart();
+    }
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, my_touchpad_read);
 

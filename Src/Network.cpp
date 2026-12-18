@@ -1,5 +1,6 @@
 #include "Config.h"
 #include "Secrets.h"
+#include "TlsRoots.h"
 #include <M5Unified.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -243,6 +244,7 @@ void saveWifiFastConnectData()
 // ==========================================
 static unsigned long wifiConnectStartMs = 0;
 static unsigned long lastReconnectCheckMs = 0;
+static unsigned long lastInitialFetchAttemptMs = 0;
 static bool fastConnectTried = false;
 
 void initOtaService()
@@ -375,8 +377,10 @@ void handleNetworkLoop()
             WiFi.begin(appCfg.ssid.c_str(), appCfg.pass.c_str());
         }
     }
-    if (!initialFetchDone && WiFi.status() == WL_CONNECTED)
+    if (!initialFetchDone && WiFi.status() == WL_CONNECTED &&
+        (lastInitialFetchAttemptMs == 0 || now - lastInitialFetchAttemptMs >= 30000))
     {
+        lastInitialFetchAttemptMs = now;
         saveWifiFastConnectData();
         initOtaService();
         localNtpServer = WiFi.gatewayIP().toString();
@@ -395,7 +399,7 @@ static bool performHttpsGet(const char *host, const char *uri, String &outPayloa
         return false;
     esp_task_wdt_reset();
     WiFiClientSecure client;
-    client.setInsecure();
+    client.setCACert(ISRG_ROOT_X1_PEM);
     client.setTimeout(HTTP_TIMEOUT_MS / 1000);
     HTTPClient http;
     http.setConnectTimeout(HTTP_TIMEOUT_MS);
