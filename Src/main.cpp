@@ -89,10 +89,10 @@ void setup()
     esp_task_wdt_add(NULL);
 
     loadSettings();
-    initLvglLittleFsDriver();
 
     lv_init();
     lv_tick_set_cb(my_tick_get_cb);
+    initLvglLittleFsDriver();
 
     uint32_t screenW = M5.Display.width();
     uint32_t screenH = M5.Display.height();

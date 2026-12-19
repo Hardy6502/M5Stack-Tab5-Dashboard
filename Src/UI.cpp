@@ -224,7 +224,7 @@ static const char *getIconFilename(int code)
     if (code == 0)
         return "clear.png";
     if (code == 1 || code == 2)
-        return "partly_cloudy.png";
+        return "partly-cloudy.png";
     if (code == 3)
         return "cloudy.png";
     if (code == 45 || code == 48)
