@@ -27,3 +27,5 @@ URL.html
 # Persönliche Abfuhrkalender ausschließen (Vorlage bleibt erhalten!)
 data/Calender_*.ics
 !data/Sample_Calender.ics
+
+WeatherIcons-main/*

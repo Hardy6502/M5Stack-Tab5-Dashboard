@@ -85,6 +85,16 @@ lv_obj_t *lbl_setup_title;
 lv_obj_t *lbl_setup_cancel;
 lv_obj_t *lbl_setup_save;
 lv_obj_t *tv_setup;
+lv_obj_t *sl_brightness_active;
+lv_obj_t *sl_brightness_dim;
+lv_obj_t *lbl_brightness_active;
+lv_obj_t *lbl_brightness_dim;
+lv_obj_t *dd_idle_dim_delay;
+lv_obj_t *lbl_idle_dim_delay;
+lv_obj_t *ta_night_start;
+lv_obj_t *ta_night_end;
+lv_obj_t *lbl_night_start;
+lv_obj_t *lbl_night_end;
 lv_obj_t *lbl_tab_ssid;
 lv_obj_t *lbl_btn_wifi_scan;
 lv_obj_t *lbl_tab_pass;
@@ -110,6 +120,8 @@ lv_obj_t *lbl_found[6];
 
 lv_obj_t *lbl_sys_left;
 lv_obj_t *lbl_sys_right;
+lv_obj_t *lbl_chart_temp_legend;
+lv_obj_t *lbl_chart_rain_legend;
 
 // ==========================================
 // 3. LITTLEFS TREIBER FÜR PNG-ICONS
@@ -197,7 +209,14 @@ void initLvglLittleFsDriver()
     fs_drv.tell_cb = fs_tell_cb;
     lv_fs_drv_register(&fs_drv);
 
-    hasLittleFsIcons = LittleFS.exists("/clear.png");
+    hasLittleFsIcons =
+        LittleFS.exists("/clear.png") ||
+        LittleFS.exists("/partly-cloudy.png") ||
+        LittleFS.exists("/cloudy.png") ||
+        LittleFS.exists("/fog.png") ||
+        LittleFS.exists("/rain.png") ||
+        LittleFS.exists("/snow.png") ||
+        LittleFS.exists("/thunderstorm.png");
 }
 
 // ==========================================
@@ -219,23 +238,94 @@ const char *getWeekdayName(const char *dateStr, int index)
     return tr(appCfg.lang_idx, STR_DAY_FALLBACK);
 }
 
-static const char *getIconFilename(int code)
+static const char *getAvailableWmoIcon(int code)
 {
-    if (code == 0)
-        return "clear.png";
-    if (code == 1 || code == 2)
-        return "partly-cloudy.png";
-    if (code == 3)
-        return "cloudy.png";
-    if (code == 45 || code == 48)
-        return "fog.png";
-    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82))
-        return "rain.png";
-    if (code >= 71 && code <= 77)
-        return "snow.png";
-    if (code >= 95)
-        return "thunderstorm.png";
-    return "cloudy.png";
+    const char *preferred = "cloudy.png";
+    const char *fallback = "cloudy.png";
+
+    switch (code)
+    {
+    case 0:
+        preferred = "clear.png";
+        fallback = "clear.png";
+        break;
+    case 1:
+    case 2:
+        preferred = "partly-cloudy.png";
+        fallback = "cloudy.png";
+        break;
+    case 3:
+        preferred = "cloudy.png";
+        fallback = "cloudy.png";
+        break;
+    case 45:
+    case 48:
+        preferred = "fog.png";
+        fallback = "cloudy.png";
+        break;
+    case 51:
+    case 53:
+    case 55:
+        preferred = "drizzle.png";
+        fallback = "rain.png";
+        break;
+    case 56:
+    case 57:
+        preferred = "freezing-drizzle.png";
+        fallback = "rain.png";
+        break;
+    case 61:
+    case 63:
+    case 65:
+        preferred = "rain.png";
+        fallback = "rain.png";
+        break;
+    case 66:
+    case 67:
+        preferred = "freezing-rain.png";
+        fallback = "rain.png";
+        break;
+    case 71:
+    case 73:
+    case 75:
+        preferred = "snow.png";
+        fallback = "snow.png";
+        break;
+    case 77:
+        preferred = "snow-grains.png";
+        fallback = "snow.png";
+        break;
+    case 80:
+    case 81:
+    case 82:
+        preferred = "rain-showers.png";
+        fallback = "rain.png";
+        break;
+    case 85:
+    case 86:
+        preferred = "snow-showers.png";
+        fallback = "snow.png";
+        break;
+    case 95:
+        preferred = "thunderstorm.png";
+        fallback = "thunderstorm.png";
+        break;
+    case 96:
+    case 99:
+        preferred = "thunderstorm-hail.png";
+        fallback = "thunderstorm.png";
+        break;
+    default:
+        preferred = "cloudy.png";
+        fallback = "cloudy.png";
+        break;
+    }
+
+    if (LittleFS.exists(String("/") + preferred))
+        return preferred;
+    if (LittleFS.exists(String("/") + fallback))
+        return fallback;
+    return nullptr;
 }
 
 void drawWeatherIcon(lv_obj_t *parent, int code, float scale)
@@ -246,9 +336,8 @@ void drawWeatherIcon(lv_obj_t *parent, int code, float scale)
 
     if (hasLittleFsIcons)
     {
-        const char *fname = getIconFilename(code);
-        String checkPath = String("/") + String(fname);
-        if (LittleFS.exists(checkPath))
+        const char *fname = getAvailableWmoIcon(code);
+        if (fname)
         {
             lv_obj_t *img = lv_image_create(parent);
             String lvPath = String("L:/") + String(fname);
@@ -491,11 +580,11 @@ void selectChartDay(int dayIdx)
     }
     lv_chart_refresh(chart_hourly);
 
-    char rangeBuf[128];
-    snprintf(rangeBuf, sizeof(rangeBuf),
-             tr(appCfg.lang_idx, STR_CHART_TITLE_FMT),
-             dayLabels5d[selectedChartDay], minChart, maxChart, maxRain);
-    lv_label_set_text(lbl_chart_range, rangeBuf);
+    lv_label_set_text_fmt(lbl_chart_range, "24h %s", dayLabels5d[selectedChartDay]);
+    lv_label_set_text_fmt(lbl_chart_temp_legend, LV_SYMBOL_MINUS " %s: %.1f - %.1f C",
+                          tr(appCfg.lang_idx, STR_CHART_TEMPERATURE), minChart, maxChart);
+    lv_label_set_text_fmt(lbl_chart_rain_legend, LV_SYMBOL_MINUS " %s: %d%%",
+                          tr(appCfg.lang_idx, STR_CHART_RAIN), maxRain);
 
     updateNowMarkerLine();
 }
@@ -550,6 +639,20 @@ void applyActiveLanguage()
         lv_label_set_text(lbl_setup_cancel, tr(l, STR_CANCEL));
     if (lbl_setup_save)
         lv_label_set_text(lbl_setup_save, tr(l, STR_SAVE));
+    if (lbl_chart_temp_legend)
+        lv_label_set_text_fmt(lbl_chart_temp_legend, LV_SYMBOL_MINUS " %s", tr(l, STR_CHART_TEMPERATURE));
+    if (lbl_chart_rain_legend)
+        lv_label_set_text_fmt(lbl_chart_rain_legend, LV_SYMBOL_MINUS " %s", tr(l, STR_CHART_RAIN));
+    if (lbl_brightness_active)
+        lv_label_set_text(lbl_brightness_active, tr(l, STR_BRIGHTNESS_ACTIVE));
+    if (lbl_brightness_dim)
+        lv_label_set_text(lbl_brightness_dim, tr(l, STR_BRIGHTNESS_DIM));
+    if (lbl_idle_dim_delay)
+        lv_label_set_text(lbl_idle_dim_delay, tr(l, STR_IDLE_DIM_DELAY));
+    if (lbl_night_start)
+        lv_label_set_text(lbl_night_start, tr(l, STR_NIGHT_START));
+    if (lbl_night_end)
+        lv_label_set_text(lbl_night_end, tr(l, STR_NIGHT_END));
     if (tv_setup)
     {
         lv_obj_t *tab_bar = lv_tabview_get_tab_bar(tv_setup);
@@ -688,12 +791,16 @@ void updateClockAndNightMode()
     updateNowMarkerLine();
 
     int totalMinutes = timeinfo.tm_hour * 60 + timeinfo.tm_min;
-    bool shouldBeNight = (totalMinutes >= 1320 || totalMinutes < 390);
+    bool shouldBeNight;
+    if (appCfg.night_start_minute <= appCfg.night_end_minute)
+        shouldBeNight = (totalMinutes >= (int)appCfg.night_start_minute && totalMinutes < (int)appCfg.night_end_minute);
+    else
+        shouldBeNight = (totalMinutes >= (int)appCfg.night_start_minute || totalMinutes < (int)appCfg.night_end_minute);
     if (shouldBeNight != isNightMode)
     {
         isNightMode = shouldBeNight;
         isIdleDimmed = false;
-        M5.Display.setBrightness(isNightMode ? BRIGHTNESS_NIGHT : BRIGHTNESS_DAY);
+        M5.Display.setBrightness(isNightMode ? BRIGHTNESS_NIGHT : appCfg.brightness_active);
     }
 }
 
@@ -839,6 +946,8 @@ static void night_btn_cb(lv_event_t *e)
         M5.Display.setBrightness(BRIGHTNESS_NIGHT);
     }
 }
+static uint16_t idleDimDelayFromDropdown(lv_obj_t *dropdown);
+static uint16_t idleDimDelayDropdownIndex(uint16_t minutes);
 static void open_setup_cb(lv_event_t *e)
 {
     if (lv_event_get_code(e) == LV_EVENT_CLICKED)
@@ -858,6 +967,16 @@ static void open_setup_cb(lv_event_t *e)
         lv_dropdown_set_selected(dd_lang, appCfg.lang_idx);
         lv_dropdown_set_selected(dd_fuel1, fuelToDropdownIdx(appCfg.fuel1));
         lv_dropdown_set_selected(dd_fuel2, fuelToDropdownIdx(appCfg.fuel2));
+        lv_slider_set_value(sl_brightness_active, appCfg.brightness_active, LV_ANIM_OFF);
+        lv_slider_set_value(sl_brightness_dim, appCfg.brightness_dim, LV_ANIM_OFF);
+        lv_dropdown_set_selected(dd_idle_dim_delay, idleDimDelayDropdownIndex(appCfg.idle_dim_minutes));
+        lv_label_set_text_fmt(lbl_brightness_active, "%s: %d", tr(appCfg.lang_idx, STR_BRIGHTNESS_ACTIVE), appCfg.brightness_active);
+        lv_label_set_text_fmt(lbl_brightness_dim, "%s: %d", tr(appCfg.lang_idx, STR_BRIGHTNESS_DIM), appCfg.brightness_dim);
+        char nightStart[8], nightEnd[8];
+        snprintf(nightStart, sizeof(nightStart), "%02u:%02u", appCfg.night_start_minute / 60, appCfg.night_start_minute % 60);
+        snprintf(nightEnd, sizeof(nightEnd), "%02u:%02u", appCfg.night_end_minute / 60, appCfg.night_end_minute % 60);
+        lv_textarea_set_text(ta_night_start, nightStart);
+        lv_textarea_set_text(ta_night_end, nightEnd);
         if (sw_screenshot)
         {
             if (appCfg.enable_screenshot)
@@ -870,6 +989,44 @@ static void open_setup_cb(lv_event_t *e)
         refreshSystemTab();
         lv_screen_load(scr_setup);
     }
+}
+static void brightness_active_changed_cb(lv_event_t *e)
+{
+    int32_t value = lv_slider_get_value(sl_brightness_active);
+    lv_label_set_text_fmt(lbl_brightness_active, "%s: %ld", tr(appCfg.lang_idx, STR_BRIGHTNESS_ACTIVE), (long)value);
+    M5.Display.setBrightness((uint8_t)value);
+}
+static void brightness_dim_changed_cb(lv_event_t *e)
+{
+    int32_t value = lv_slider_get_value(sl_brightness_dim);
+    lv_label_set_text_fmt(lbl_brightness_dim, "%s: %ld", tr(appCfg.lang_idx, STR_BRIGHTNESS_DIM), (long)value);
+}
+static uint16_t idleDimDelayFromDropdown(lv_obj_t *dropdown)
+{
+    static const uint16_t values[] = {0, 1, 2, 5, 10, 15, 30, 60, 120, 240};
+    uint16_t selected = (uint16_t)lv_dropdown_get_selected(dropdown);
+    return selected < 10 ? values[selected] : 2;
+}
+static uint16_t idleDimDelayDropdownIndex(uint16_t minutes)
+{
+    static const uint16_t values[] = {0, 1, 2, 5, 10, 15, 30, 60, 120, 240};
+    for (uint16_t i = 0; i < 10; i++)
+    {
+        if (values[i] == minutes)
+            return i;
+    }
+    return 2;
+}
+static bool parseTimeMinutes(const char *text, uint16_t &minutes)
+{
+    unsigned hour = 0, minute = 0;
+    char extra = 0;
+    if (sscanf(text, "%2u:%2u%c", &hour, &minute, &extra) < 2)
+        return false;
+    if (hour > 23 || minute > 59)
+        return false;
+    minutes = (uint16_t)(hour * 60 + minute);
+    return true;
 }
 static void close_setup_cb(lv_event_t *e)
 {
@@ -1003,11 +1160,22 @@ static void save_setup_cb(lv_event_t *e)
         appCfg.lang_idx = (uint8_t)lv_dropdown_get_selected(dd_lang);
         appCfg.fuel1 = dropdownIdxToFuel(lv_dropdown_get_selected(dd_fuel1));
         appCfg.fuel2 = dropdownIdxToFuel(lv_dropdown_get_selected(dd_fuel2));
+        appCfg.brightness_active = (uint8_t)lv_slider_get_value(sl_brightness_active);
+        appCfg.brightness_dim = (uint8_t)lv_slider_get_value(sl_brightness_dim);
+        appCfg.idle_dim_minutes = idleDimDelayFromDropdown(dd_idle_dim_delay);
+        uint16_t startMinute, endMinute;
+        if (parseTimeMinutes(lv_textarea_get_text(ta_night_start), startMinute))
+            appCfg.night_start_minute = startMinute;
+        if (parseTimeMinutes(lv_textarea_get_text(ta_night_end), endMinute))
+            appCfg.night_end_minute = endMinute;
+        if (appCfg.brightness_dim > appCfg.brightness_active)
+            appCfg.brightness_dim = appCfg.brightness_active;
         if (sw_screenshot)
         {
             appCfg.enable_screenshot = lv_obj_has_state(sw_screenshot, LV_STATE_CHECKED);
         }
         saveSettings();
+        M5.Display.setBrightness(appCfg.brightness_active);
         applyActiveTheme();
         applyActiveLanguage();
         updateBatteryLabel();
@@ -1166,6 +1334,57 @@ void buildSetupScreen()
     lv_obj_set_size(dd_lang, 280, 48);
     lv_obj_set_pos(dd_lang, 880, 124);
 
+    lbl_brightness_active = lv_label_create(tab_wifi);
+    lv_label_set_text(lbl_brightness_active, tr(l, STR_BRIGHTNESS_ACTIVE));
+    lv_obj_set_style_text_color(lbl_brightness_active, lv_color_hex(0x94A3B8), 0);
+    lv_obj_set_pos(lbl_brightness_active, 600, 190);
+    sl_brightness_active = lv_slider_create(tab_wifi);
+    lv_slider_set_range(sl_brightness_active, 5, 255);
+    lv_obj_set_size(sl_brightness_active, 260, 24);
+    lv_obj_set_pos(sl_brightness_active, 600, 220);
+    lv_obj_add_event_cb(sl_brightness_active, brightness_active_changed_cb, LV_EVENT_VALUE_CHANGED, NULL);
+
+    lbl_brightness_dim = lv_label_create(tab_wifi);
+    lv_label_set_text(lbl_brightness_dim, tr(l, STR_BRIGHTNESS_DIM));
+    lv_obj_set_style_text_color(lbl_brightness_dim, lv_color_hex(0x94A3B8), 0);
+    lv_obj_set_pos(lbl_brightness_dim, 900, 190);
+    sl_brightness_dim = lv_slider_create(tab_wifi);
+    lv_slider_set_range(sl_brightness_dim, 0, 255);
+    lv_obj_set_size(sl_brightness_dim, 260, 24);
+    lv_obj_set_pos(sl_brightness_dim, 900, 220);
+    lv_obj_add_event_cb(sl_brightness_dim, brightness_dim_changed_cb, LV_EVENT_VALUE_CHANGED, NULL);
+
+    lbl_idle_dim_delay = lv_label_create(tab_wifi);
+    lv_label_set_text(lbl_idle_dim_delay, tr(l, STR_IDLE_DIM_DELAY));
+    lv_obj_set_style_text_color(lbl_idle_dim_delay, lv_color_hex(0x94A3B8), 0);
+    lv_obj_set_pos(lbl_idle_dim_delay, 600, 270);
+    dd_idle_dim_delay = lv_dropdown_create(tab_wifi);
+    lv_dropdown_set_options(dd_idle_dim_delay, "0 min\n1 min\n2 min\n5 min\n10 min\n15 min\n30 min\n60 min\n120 min\n240 min");
+    lv_obj_set_size(dd_idle_dim_delay, 260, 48);
+    lv_obj_set_pos(dd_idle_dim_delay, 600, 300);
+
+    lbl_night_start = lv_label_create(tab_wifi);
+    lv_label_set_text(lbl_night_start, tr(l, STR_NIGHT_START));
+    lv_obj_set_style_text_color(lbl_night_start, lv_color_hex(0x94A3B8), 0);
+    lv_obj_set_pos(lbl_night_start, 900, 270);
+    ta_night_start = lv_textarea_create(tab_wifi);
+    lv_obj_set_size(ta_night_start, 260, 48);
+    lv_obj_set_pos(ta_night_start, 900, 300);
+    lv_textarea_set_one_line(ta_night_start, true);
+    lv_textarea_set_max_length(ta_night_start, 5);
+    lv_obj_add_event_cb(ta_night_start, setup_ta_focus_cb, LV_EVENT_FOCUSED, NULL);
+
+    lbl_night_end = lv_label_create(tab_wifi);
+    lv_label_set_text(lbl_night_end, tr(l, STR_NIGHT_END));
+    lv_obj_set_style_text_color(lbl_night_end, lv_color_hex(0x94A3B8), 0);
+    lv_obj_set_pos(lbl_night_end, 900, 370);
+    ta_night_end = lv_textarea_create(tab_wifi);
+    lv_obj_set_size(ta_night_end, 260, 48);
+    lv_obj_set_pos(ta_night_end, 900, 400);
+    lv_textarea_set_one_line(ta_night_end, true);
+    lv_textarea_set_max_length(ta_night_end, 5);
+    lv_obj_add_event_cb(ta_night_end, setup_ta_focus_cb, LV_EVENT_FOCUSED, NULL);
+
     lbl_coords_preview = lv_label_create(tab_wifi);
     lv_label_set_text(lbl_coords_preview, "Lat 50.3350 | Lon 8.5360");
     lv_obj_set_style_text_color(lbl_coords_preview, lv_color_hex(0x38BDF8), 0);
@@ -1274,6 +1493,7 @@ void buildSetupScreen()
     lv_obj_set_style_text_color(lbl_sys_right, lv_color_hex(0x38BDF8), 0);
     lv_obj_set_style_text_line_space(lbl_sys_right, 18, 0);
     lv_obj_set_pos(lbl_sys_right, 620, 20);
+
     kb_setup = lv_keyboard_create(scr_setup);
     lv_obj_set_size(kb_setup, 1240, 310);
     lv_obj_align(kb_setup, LV_ALIGN_BOTTOM_MID, 0, -5);
@@ -1474,6 +1694,22 @@ void buildDashboard()
     lv_obj_set_style_text_font(lbl_chart_range, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(lbl_chart_range, lv_color_hex(0x8E9BB0), 0);
     lv_obj_align(lbl_chart_range, LV_ALIGN_TOP_LEFT, 10, 4);
+    lv_obj_set_width(lbl_chart_range, 170);
+    lv_label_set_long_mode(lbl_chart_range, LV_LABEL_LONG_CLIP);
+    lbl_chart_temp_legend = lv_label_create(card_chart);
+    lv_label_set_text(lbl_chart_temp_legend, LV_SYMBOL_MINUS " Temperatur");
+    lv_obj_set_style_text_font(lbl_chart_temp_legend, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_color(lbl_chart_temp_legend, lv_color_hex(0x38BDF8), 0);
+    lv_obj_set_pos(lbl_chart_temp_legend, 190, 4);
+    lv_obj_set_width(lbl_chart_temp_legend, 300);
+    lv_label_set_long_mode(lbl_chart_temp_legend, LV_LABEL_LONG_CLIP);
+    lbl_chart_rain_legend = lv_label_create(card_chart);
+    lv_label_set_text(lbl_chart_rain_legend, LV_SYMBOL_MINUS " Regenrisiko");
+    lv_obj_set_style_text_font(lbl_chart_rain_legend, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_color(lbl_chart_rain_legend, lv_color_hex(0xA855F7), 0);
+    lv_obj_set_pos(lbl_chart_rain_legend, 500, 4);
+    lv_obj_set_width(lbl_chart_rain_legend, 290);
+    lv_label_set_long_mode(lbl_chart_rain_legend, LV_LABEL_LONG_CLIP);
     chart_hourly = lv_chart_create(card_chart);
     lv_obj_set_size(chart_hourly, 645, 245);
     lv_obj_set_pos(chart_hourly, 65, 42);

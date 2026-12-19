@@ -89,6 +89,7 @@ void setup()
     esp_task_wdt_add(NULL);
 
     loadSettings();
+    M5.Display.setBrightness(appCfg.brightness_active);
 
     lv_init();
     lv_tick_set_cb(my_tick_get_cb);
@@ -177,9 +178,9 @@ void loop()
     {
         if (idleTime < TOUCH_WAKE_MS)
         {
-            if (M5.Display.getBrightness() != BRIGHTNESS_IDLE)
+            if (M5.Display.getBrightness() != appCfg.brightness_active)
             {
-                M5.Display.setBrightness(BRIGHTNESS_IDLE);
+                M5.Display.setBrightness(appCfg.brightness_active);
             }
         }
         else
@@ -196,12 +197,12 @@ void loop()
     }
     else
     {
-        if (idleTime > IDLE_DIM_MS)
+        if (idleTime > (unsigned long)appCfg.idle_dim_minutes * 60000UL)
         {
             if (!isIdleDimmed)
             {
                 isIdleDimmed = true;
-                M5.Display.setBrightness(BRIGHTNESS_IDLE);
+                M5.Display.setBrightness(appCfg.brightness_dim);
             }
         }
         else
@@ -209,7 +210,7 @@ void loop()
             if (isIdleDimmed)
             {
                 isIdleDimmed = false;
-                M5.Display.setBrightness(BRIGHTNESS_DAY);
+                M5.Display.setBrightness(appCfg.brightness_active);
             }
         }
     }

@@ -156,11 +156,26 @@ void loadSettings()
     appCfg.theme_idx = prefs.getUChar("theme", 0);
     appCfg.lang_idx = prefs.getUChar("lang", 0);
     appCfg.trash_note = prefs.getString("trash", "");
+    appCfg.brightness_active = prefs.getUChar("bright_active", BRIGHTNESS_DAY);
+    appCfg.brightness_dim = prefs.getUChar("bright_dim", BRIGHTNESS_IDLE);
+    appCfg.idle_dim_minutes = prefs.getUShort("idle_dim_min", 2);
+    appCfg.night_start_minute = prefs.getUShort("night_start", 1320);
+    appCfg.night_end_minute = prefs.getUShort("night_end", 390);
 
     if (appCfg.theme_idx > 4)
         appCfg.theme_idx = 0;
     if (appCfg.lang_idx > 2)
         appCfg.lang_idx = 0;
+    if (appCfg.brightness_active < 5)
+        appCfg.brightness_active = 5;
+    if (appCfg.brightness_dim > appCfg.brightness_active)
+        appCfg.brightness_dim = appCfg.brightness_active;
+    if (appCfg.idle_dim_minutes > 240)
+        appCfg.idle_dim_minutes = 240;
+    if (appCfg.night_start_minute >= 1440)
+        appCfg.night_start_minute = 1320;
+    if (appCfg.night_end_minute >= 1440)
+        appCfg.night_end_minute = 390;
 
     appCfg.wifi_ch = prefs.getInt("wifi_ch", 0);
     if (prefs.getBytesLength("wifi_bssid") == 6)
@@ -197,6 +212,11 @@ void saveSettings()
     prefs.putUChar("theme", appCfg.theme_idx);
     prefs.putUChar("lang", appCfg.lang_idx);
     prefs.putString("trash", appCfg.trash_note);
+    prefs.putUChar("bright_active", appCfg.brightness_active);
+    prefs.putUChar("bright_dim", appCfg.brightness_dim);
+    prefs.putUShort("idle_dim_min", appCfg.idle_dim_minutes);
+    prefs.putUShort("night_start", appCfg.night_start_minute);
+    prefs.putUShort("night_end", appCfg.night_end_minute);
 
     for (int i = 0; i < 2; i++)
     {
@@ -920,21 +940,39 @@ static void getWeatherStyle(int code, const char *&outText, uint32_t &outColor)
         outColor = 0x94A3B8;
         return;
     }
-    if (code >= 51 && code <= 57)
+    if (code >= 51 && code <= 55)
     {
         outText = tr(l, STR_W_DRIZZLE);
         outColor = 0x38BDF8;
         return;
     }
-    if (code >= 61 && code <= 67)
+    if (code == 56 || code == 57)
+    {
+        outText = tr(l, STR_W_FREEZING_DRIZZLE);
+        outColor = 0x67E8F9;
+        return;
+    }
+    if (code >= 61 && code <= 65)
     {
         outText = tr(l, STR_W_RAIN);
         outColor = 0x0EA5E9;
         return;
     }
-    if (code >= 71 && code <= 77)
+    if (code == 66 || code == 67)
+    {
+        outText = tr(l, STR_W_FREEZING_RAIN);
+        outColor = 0x7DD3FC;
+        return;
+    }
+    if (code >= 71 && code <= 75)
     {
         outText = tr(l, STR_W_SNOW);
+        outColor = 0xE0F2FE;
+        return;
+    }
+    if (code == 77)
+    {
+        outText = tr(l, STR_W_SNOW_GRAIN);
         outColor = 0xE0F2FE;
         return;
     }
@@ -944,9 +982,21 @@ static void getWeatherStyle(int code, const char *&outText, uint32_t &outColor)
         outColor = 0x0284C7;
         return;
     }
-    if (code >= 95)
+    if (code == 85 || code == 86)
+    {
+        outText = tr(l, STR_W_SNOW_SHOWERS);
+        outColor = 0xBAE6FD;
+        return;
+    }
+    if (code == 95)
     {
         outText = tr(l, STR_W_THUNDERSTORM);
+        outColor = 0xC084FC;
+        return;
+    }
+    if (code == 96 || code == 99)
+    {
+        outText = tr(l, STR_W_THUNDERSTORM_HAIL);
         outColor = 0xC084FC;
         return;
     }

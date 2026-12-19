@@ -59,6 +59,11 @@ struct AppConfig {
     uint8_t lang_idx;
     bool    enable_screenshot;
     String trash_note;
+    uint8_t brightness_active;
+    uint8_t brightness_dim;
+    uint16_t idle_dim_minutes;
+    uint16_t night_start_minute;
+    uint16_t night_end_minute;
     int32_t wifi_ch;
     uint8_t bssid[6];
     bool    has_bssid;
