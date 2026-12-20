@@ -57,6 +57,8 @@ struct AppConfig {
     String fuel2;
     uint8_t theme_idx;
     uint8_t lang_idx;
+    bool large_text_mode;
+    uint8_t dashboard_mode;
     bool    enable_screenshot;
     String trash_note;
     uint8_t brightness_active;
@@ -84,6 +86,12 @@ extern float env3Temp;
 extern float env3Hum;
 extern volatile bool pendingScreenshot;
 extern unsigned long lastTouchActivityMs;
+void applyLargeTextMode();
+void syncCompactDashboard();
+void buildCompactDashboard();
+void buildDashboard();
+void buildSetupScreen();
+void setDwdMarqueeText(lv_obj_t *label, const char *text);
 
 extern float hourlyTemps5d[120];
 extern int   hourlyRain5d[120];

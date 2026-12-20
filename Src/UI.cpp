@@ -23,8 +23,31 @@ const ThemePalette THEMES[5] = {
 // ==========================================
 // 2. UI-OBJEKTE (SCREENS & WIDGETS)
 // ==========================================
+// Die Bildschirme werden zentral ueber lv_obj_t-Zeiger verwaltet, damit
+// andere Module (z. B. Network.cpp) Daten aktualisieren koennen.
+// scr_main: normale und grosse Ansicht, scr_compact: kompakte Uebersicht,
+// scr_setup: Einstellungsbildschirm.
 lv_obj_t *scr_main;
 lv_obj_t *scr_setup;
+lv_obj_t *scr_compact;
+// Objekte der kompakten Statuszeile und der linken Wetter-/Forecast-Spalte.
+lv_obj_t *compact_city;
+lv_obj_t *compact_clock;
+lv_obj_t *compact_status;
+lv_obj_t *compact_battery;
+lv_obj_t *compact_weather_icon;
+lv_obj_t *compact_weather_temp;
+lv_obj_t *compact_weather_desc;
+lv_obj_t *compact_weather_details;
+lv_obj_t *compact_indoor_env;
+lv_obj_t *compact_alert;
+lv_obj_t *compact_trash;
+lv_obj_t *compact_fuel_title;
+lv_obj_t *compact_fuel_name[2];
+lv_obj_t *compact_fuel_price1[2];
+lv_obj_t *compact_fuel_price2[2];
+lv_obj_t *compact_alert_card;
+lv_obj_t *compact_trash_card;
 
 lv_obj_t *lbl_city_header;
 lv_obj_t *lbl_clock;
@@ -69,12 +92,24 @@ lv_obj_t *lbl_chart_range;
 lv_obj_t *lbl_y_max;
 lv_obj_t *lbl_y_mid;
 lv_obj_t *lbl_y_min;
+lv_obj_t *compact_card_forecast;
+lv_obj_t *compact_chart_hourly;
+lv_obj_t *compact_line_now;
+lv_obj_t *compact_lbl_chart_range;
+lv_obj_t *compact_lbl_temp_legend;
+lv_obj_t *compact_lbl_rain_legend;
+lv_obj_t *compact_lbl_y_max;
+lv_obj_t *compact_lbl_y_mid;
+lv_obj_t *compact_lbl_y_min;
+lv_chart_series_t *compact_ser_temp;
+lv_chart_series_t *compact_ser_rain;
 
 lv_obj_t *ta_ssid;
 lv_obj_t *ta_pass;
 lv_obj_t *ta_city;
 lv_obj_t *dd_theme;
 lv_obj_t *dd_lang;
+lv_obj_t *dd_dashboard;
 lv_obj_t *lbl_coords_preview;
 lv_obj_t *lbl_tab_screenshot;
 lv_obj_t *sw_screenshot;
@@ -123,9 +158,105 @@ lv_obj_t *lbl_sys_right;
 lv_obj_t *lbl_chart_temp_legend;
 lv_obj_t *lbl_chart_rain_legend;
 
+// Zentrale, manuell anpassbare Statusleistenwerte.
+// Gleiche Objekt-Y-Werte reichen wegen verschiedener Fontmetriken nicht immer;
+// alle Statusleisten-Container haben deshalb die gleiche Höhe und werden
+// horizontal/vertikal in ihrem Container zentriert.
+static constexpr lv_coord_t STATUS_BAR_Y = 18;
+static constexpr lv_coord_t STATUS_BAR_HEIGHT = 36;
+
+// Eigene zentrale Werte für die Setup-Kopfzeile.
+// Diese Werte sind bewusst von der Dashboard-Statuszeile getrennt,
+// weil Setup-Buttons eine eigene Hoehe und Ausrichtung haben.
+static constexpr lv_coord_t SETUP_HEADER_Y = 18;
+static constexpr lv_coord_t SETUP_HEADER_HEIGHT = 36;
+
+// Gemeinsame Formatierung fuer Statusleisten-Textfelder. Die 36 px hohe
+// Objektbox und Montserrat 20 sorgen fuer gleiche Grundpositionierung.
+static void styleStatusLabel(lv_obj_t *obj)
+{
+    if (!obj)
+        return;
+    lv_obj_set_height(obj, STATUS_BAR_HEIGHT);
+    lv_obj_set_style_text_font(obj, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_align(obj, LV_TEXT_ALIGN_CENTER, 0);
+    // Montserrat 20 wird in allen Statusleistenobjekten und Status-Buttonlabels
+    // verwendet. Das Polster teilt die freie Hohe der 36 px hohen Leiste gleich auf.
+    lv_obj_set_style_pad_top(obj, 8, 0);
+    lv_obj_set_style_pad_bottom(obj, 8, 0);
+}
+
+static void styleCityLabel(lv_obj_t *obj)
+{
+    if (!obj)
+        return;
+
+    lv_obj_set_height(obj, STATUS_BAR_HEIGHT);
+    lv_obj_set_style_text_font(obj, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_align(obj, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_pad_top(obj, 0, 0);
+    lv_obj_set_style_pad_bottom(obj, 0, 0);
+}
+
+// Aktiviert bei zu langem oder in die Nachbarspalte hineinreichendem
+// Stadtnamen eine zirkulaere Laufschrift. Kurze Namen bleiben geclippt.
+static void updateCityMarquee(lv_obj_t *city, lv_coord_t neighbor_x)
+{
+    if (!city)
+        return;
+
+    lv_point_t text_size;
+    const char *text = lv_label_get_text(city);
+    const lv_font_t *font = lv_obj_get_style_text_font(city, LV_PART_MAIN);
+    lv_text_get_size(&text_size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+
+    lv_coord_t city_x = lv_obj_get_x(city);
+    lv_coord_t city_width = lv_obj_get_width(city);
+    lv_coord_t text_right =
+        city_x + (city_width + text_size.x) / 2;
+
+    if (text_size.x > city_width ||
+        (neighbor_x >= 0 && text_right > neighbor_x))
+    {
+        lv_label_set_long_mode(city, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
+        lv_obj_set_style_anim_duration(city, 16000, LV_PART_MAIN);
+    }
+    else
+    {
+        lv_label_set_long_mode(city, LV_LABEL_LONG_MODE_CLIP);
+    }
+}
+
+static void enableDwdMarquee(lv_obj_t *label)
+{
+    if (!label)
+        return;
+
+    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
+    lv_obj_set_style_anim_duration(label, 24000, LV_PART_MAIN);
+}
+
+// Setzt den DWD-Text mehrfach hintereinander, damit die Laufschrift auch
+// bei Meldungen, die alleine in das Feld passen wuerden, aktiv bleibt.
+void setDwdMarqueeText(lv_obj_t *label, const char *text)
+{
+    if (!label)
+        return;
+
+    if (!text)
+        text = "";
+
+    lv_label_set_text_fmt(label,
+                          "   %s     •     %s     •     %s     •     %s     ",
+                          text, text, text, text);
+    enableDwdMarquee(label);
+}
+
 // ==========================================
 // 3. LITTLEFS TREIBER FÜR PNG-ICONS
 // ==========================================
+// LVGL kann LittleFS ueber diese Callbacks als eigenes Laufwerk 'L:' nutzen.
+// Die Routinen uebersetzen LVGL-Dateizugriffe auf die ESP32-LittleFS-API.
 static void *fs_open_cb(lv_fs_drv_t *drv, const char *path, lv_fs_mode_t mode)
 {
     (void)drv;
@@ -494,21 +625,30 @@ void drawWeatherIcon(lv_obj_t *parent, int code, float scale)
 // ==========================================
 // 5. INTERAKTIVES 24H-CHART, SPRACHE & THEME-ENGINE
 // ==========================================
+// Berechnet fuer die normale und kompakte Ansicht die Position der roten
+// "jetzt"-Linie aus der lokalen Uhrzeit. Fuer andere Tage als heute wird
+// die Linie ausgeblendet.
 static void updateNowMarkerLine()
 {
-    if (!line_now)
+    if (!line_now && !compact_line_now)
         return;
 
     if (selectedChartDay != 0)
     {
-        lv_obj_set_hidden(line_now, true);
+        if (line_now)
+            lv_obj_set_hidden(line_now, true);
+        if (compact_line_now)
+            lv_obj_set_hidden(compact_line_now, true);
         return;
     }
 
     struct tm timeinfo;
     if (!getLocalTime(&timeinfo, 5))
     {
-        lv_obj_set_hidden(line_now, true);
+        if (line_now)
+            lv_obj_set_hidden(line_now, true);
+        if (compact_line_now)
+            lv_obj_set_hidden(compact_line_now, true);
         return;
     }
 
@@ -517,8 +657,17 @@ static void updateNowMarkerLine()
         curMinutes = 1380;
 
     int xPos = 65 + (int)round((curMinutes / 1380.0f) * 645.0f);
-    lv_obj_set_pos(line_now, xPos, 42);
-    lv_obj_set_hidden(line_now, false);
+    if (line_now)
+    {
+        lv_obj_set_pos(line_now, xPos, 42);
+        lv_obj_set_hidden(line_now, false);
+    }
+    if (compact_line_now)
+    {
+        int compactX = 45 + (int)round((curMinutes / 1380.0f) * 430.0f);
+        lv_obj_set_pos(compact_line_now, compactX, 38);
+        lv_obj_set_hidden(compact_line_now, false);
+    }
 }
 
 void selectChartDay(int dayIdx)
@@ -568,19 +717,45 @@ void selectChartDay(int dayIdx)
 
     lv_chart_set_range(chart_hourly, LV_CHART_AXIS_PRIMARY_Y, yMin, yMax);
     lv_chart_set_range(chart_hourly, LV_CHART_AXIS_SECONDARY_Y, 0, 100);
+    if (compact_chart_hourly)
+    {
+        lv_chart_set_range(compact_chart_hourly, LV_CHART_AXIS_PRIMARY_Y, yMin, yMax);
+        lv_chart_set_range(compact_chart_hourly, LV_CHART_AXIS_SECONDARY_Y, 0, 100);
+    }
 
     lv_label_set_text_fmt(lbl_y_max, "%d C", yMax);
     lv_label_set_text_fmt(lbl_y_mid, "%d C", yMid);
     lv_label_set_text_fmt(lbl_y_min, "%d C", yMin);
+    if (compact_lbl_y_max)
+        lv_label_set_text_fmt(compact_lbl_y_max, "%d C", yMax);
+    if (compact_lbl_y_mid)
+        lv_label_set_text_fmt(compact_lbl_y_mid, "%d C", yMid);
+    if (compact_lbl_y_min)
+        lv_label_set_text_fmt(compact_lbl_y_min, "%d C", yMin);
 
     for (int h = 0; h < 24; h++)
     {
         lv_chart_set_value_by_id(chart_hourly, ser_temp, h, (int32_t)round(hourlyTemps5d[offset + h]));
         lv_chart_set_value_by_id(chart_hourly, ser_rain, h, hourlyRain5d[offset + h]);
+        if (compact_chart_hourly)
+        {
+            lv_chart_set_value_by_id(compact_chart_hourly, compact_ser_temp, h, (int32_t)round(hourlyTemps5d[offset + h]));
+            lv_chart_set_value_by_id(compact_chart_hourly, compact_ser_rain, h, hourlyRain5d[offset + h]);
+        }
     }
     lv_chart_refresh(chart_hourly);
+    if (compact_chart_hourly)
+        lv_chart_refresh(compact_chart_hourly);
 
     lv_label_set_text_fmt(lbl_chart_range, "24h %s", dayLabels5d[selectedChartDay]);
+    if (compact_lbl_chart_range)
+        lv_label_set_text_fmt(compact_lbl_chart_range, "24h %s", dayLabels5d[selectedChartDay]);
+    if (compact_lbl_temp_legend)
+        lv_label_set_text_fmt(compact_lbl_temp_legend, LV_SYMBOL_MINUS " %s: %.1f - %.1f C",
+                              tr(appCfg.lang_idx, STR_CHART_TEMPERATURE), minChart, maxChart);
+    if (compact_lbl_rain_legend)
+        lv_label_set_text_fmt(compact_lbl_rain_legend, LV_SYMBOL_MINUS " %s: %d%%",
+                              tr(appCfg.lang_idx, STR_CHART_RAIN), maxRain);
     lv_label_set_text_fmt(lbl_chart_temp_legend, LV_SYMBOL_MINUS " %s: %.1f - %.1f C",
                           tr(appCfg.lang_idx, STR_CHART_TEMPERATURE), minChart, maxChart);
     lv_label_set_text_fmt(lbl_chart_rain_legend, LV_SYMBOL_MINUS " %s: %d%%",
@@ -598,17 +773,19 @@ void updateScreenshotButtonVisibility()
         lv_obj_set_hidden(btn_cam, false);
         if (lbl_btn_cam)
             lv_label_set_text(lbl_btn_cam, "Cam");
-        lv_obj_align(lbl_battery, LV_ALIGN_TOP_RIGHT, -685, 28);
-        lv_obj_align(lbl_status, LV_ALIGN_TOP_RIGHT, -495, 28);
+        lv_obj_set_pos(lbl_battery, 485, STATUS_BAR_Y);
+        lv_obj_set_pos(lbl_status, 585, STATUS_BAR_Y);
     }
     else
     {
         lv_obj_set_hidden(btn_cam, true);
-        lv_obj_align(lbl_battery, LV_ALIGN_TOP_RIGHT, -605, 28);
-        lv_obj_align(lbl_status, LV_ALIGN_TOP_RIGHT, -415, 28);
+        lv_obj_set_pos(lbl_battery, 565, STATUS_BAR_Y);
+        lv_obj_set_pos(lbl_status, 665, STATUS_BAR_Y);
     }
 }
 
+// Aktualisiert alle lokalisierten, bereits erzeugten Beschriftungen.
+// Neue Texte werden nach Spracheinstellung erneut aus Lang.h bezogen.
 void applyActiveLanguage()
 {
     uint8_t l = appCfg.lang_idx;
@@ -631,6 +808,8 @@ void applyActiveLanguage()
         char inBuf[48];
         snprintf(inBuf, sizeof(inBuf), tr(l, STR_INDOOR_FMT), env3Temp, env3Hum);
         lv_label_set_text(lbl_indoor_env, inBuf);
+        if (compact_indoor_env)
+            lv_label_set_text(compact_indoor_env, inBuf);
     }
 
     if (lbl_setup_title)
@@ -702,6 +881,8 @@ void applyActiveLanguage()
     updateScreenshotButtonVisibility();
 }
 
+// Wendet Palette und Objektfarben auf normale, kompakte und Setup-Flächen
+// sowie deren Karten, Diagramme und Statusobjekte an.
 void applyActiveTheme()
 {
     uint8_t idx = (appCfg.theme_idx < 5) ? appCfg.theme_idx : 0;
@@ -709,10 +890,15 @@ void applyActiveTheme()
 
     lv_obj_set_style_bg_color(scr_main, lv_color_hex(t.bg_main), 0);
     lv_obj_set_style_bg_color(scr_setup, lv_color_hex(t.bg_main), 0);
+    lv_obj_set_style_bg_color(scr_compact, lv_color_hex(t.bg_main), 0);
 
     lv_obj_set_style_text_color(lbl_city_header, lv_color_hex(t.text_main), 0);
     lv_obj_set_style_text_color(lbl_clock, lv_color_hex(t.accent1), 0);
     lv_obj_set_style_text_color(lbl_status, lv_color_hex(t.text_muted), 0);
+    lv_obj_set_style_text_color(compact_city, lv_color_hex(t.text_main), 0);
+    lv_obj_set_style_text_color(compact_clock, lv_color_hex(t.accent1), 0);
+    lv_obj_set_style_text_color(compact_status, lv_color_hex(t.text_muted), 0);
+    lv_obj_set_style_text_color(compact_battery, lv_color_hex(t.text_muted), 0);
 
     auto styleCard = [&](lv_obj_t *c)
     {
@@ -725,6 +911,24 @@ void applyActiveTheme()
     styleCard(card_current);
     styleCard(card_fuel);
     styleCard(card_chart);
+    if (compact_weather_temp)
+        styleCard(lv_obj_get_parent(compact_weather_temp));
+    if (compact_fuel_title)
+        styleCard(lv_obj_get_parent(compact_fuel_title));
+    if (compact_alert_card)
+    {
+        lv_obj_set_style_bg_color(compact_alert_card, lv_color_hex(t.bg_card), 0);
+        lv_obj_set_style_border_color(compact_alert_card, lv_color_hex(t.border_card), 0);
+        lv_obj_set_style_border_width(compact_alert_card, 2, 0);
+    }
+    if (compact_trash_card)
+    {
+        lv_obj_set_style_bg_color(compact_trash_card, lv_color_hex(t.bg_card), 0);
+        lv_obj_set_style_border_color(compact_trash_card, lv_color_hex(t.border_card), 0);
+        lv_obj_set_style_border_width(compact_trash_card, 2, 0);
+    }
+    lv_obj_set_style_text_color(compact_alert, lv_color_hex(t.text_main), 0);
+    lv_obj_set_style_text_color(compact_trash, lv_color_hex(t.text_main), 0);
     for (int i = 0; i < 5; i++)
     {
         styleCard(day_cards[i]);
@@ -746,6 +950,11 @@ void applyActiveTheme()
     }
 
     lv_obj_set_style_text_color(lbl_cur_desc, lv_color_hex(t.text_main), 0);
+    lv_obj_set_style_text_color(compact_weather_temp, lv_color_hex(t.text_main), 0);
+    lv_obj_set_style_text_color(compact_weather_desc, lv_color_hex(t.text_main), 0);
+    lv_obj_set_style_text_color(compact_weather_details, lv_color_hex(t.text_muted), 0);
+    if (compact_indoor_env)
+        lv_obj_set_style_text_color(compact_indoor_env, lv_color_hex(t.accent1), 0);
     if (lbl_indoor_env)
         lv_obj_set_style_text_color(lbl_indoor_env, lv_color_hex(t.accent1), 0);
     lv_obj_set_style_text_color(lbl_cur_details, lv_color_hex(t.text_muted), 0);
@@ -756,12 +965,34 @@ void applyActiveTheme()
         lv_obj_set_style_text_color(lbl_st_name[i], lv_color_hex(t.accent1), 0);
         lv_obj_set_style_text_color(lbl_st_price1[i], lv_color_hex(t.text_main), 0);
         lv_obj_set_style_text_color(lbl_st_price2[i], lv_color_hex(t.accent2), 0);
+        lv_obj_set_style_text_color(compact_fuel_name[i], lv_color_hex(t.accent1), 0);
+        lv_obj_set_style_text_color(compact_fuel_price1[i], lv_color_hex(t.text_main), 0);
+        lv_obj_set_style_text_color(compact_fuel_price2[i], lv_color_hex(t.accent2), 0);
     }
 
     lv_obj_set_style_bg_color(chart_hourly, lv_color_hex(t.bg_main), 0);
     lv_obj_set_style_border_color(chart_hourly, lv_color_hex(t.border_card), 0);
     lv_obj_set_style_text_color(lbl_chart_range, lv_color_hex(t.text_muted), 0);
     lv_chart_set_series_color(chart_hourly, ser_temp, lv_color_hex(t.accent1));
+    lv_obj_set_style_text_color(lbl_chart_temp_legend, lv_color_hex(t.accent1), 0);
+    if (compact_chart_hourly)
+    {
+        lv_obj_set_style_bg_color(compact_chart_hourly, lv_color_hex(t.bg_main), 0);
+        lv_obj_set_style_border_color(compact_chart_hourly, lv_color_hex(t.border_card), 0);
+        lv_chart_set_series_color(compact_chart_hourly, compact_ser_temp, lv_color_hex(t.accent1));
+    }
+    if (compact_lbl_chart_range)
+        lv_obj_set_style_text_color(compact_lbl_chart_range, lv_color_hex(t.text_muted), 0);
+    if (compact_lbl_temp_legend)
+        lv_obj_set_style_text_color(compact_lbl_temp_legend, lv_color_hex(t.accent1), 0);
+    if (compact_lbl_rain_legend)
+        lv_obj_set_style_text_color(compact_lbl_rain_legend, lv_color_hex(0xA855F7), 0);
+    if (compact_lbl_y_max)
+        lv_obj_set_style_text_color(compact_lbl_y_max, lv_color_hex(t.accent1), 0);
+    if (compact_lbl_y_mid)
+        lv_obj_set_style_text_color(compact_lbl_y_mid, lv_color_hex(t.accent1), 0);
+    if (compact_lbl_y_min)
+        lv_obj_set_style_text_color(compact_lbl_y_min, lv_color_hex(t.accent1), 0);
     lv_obj_set_style_text_color(lbl_y_max, lv_color_hex(t.accent1), 0);
     lv_obj_set_style_text_color(lbl_y_mid, lv_color_hex(t.accent1), 0);
     lv_obj_set_style_text_color(lbl_y_min, lv_color_hex(t.accent1), 0);
@@ -772,6 +1003,8 @@ void applyActiveTheme()
 // ==========================================
 // 6. UHR, AKKU & SYSTEM-TAB AKTUALISIEREN
 // ==========================================
+// Aktualisiert Uhr/Datum und prueft die konfigurierten Nachtmoduszeiten.
+// Die kompakte Uhr bekommt denselben formatierten Text wie die Hauptansicht.
 void updateClockAndNightMode()
 {
     struct tm timeinfo;
@@ -787,6 +1020,8 @@ void updateClockAndNightMode()
              trWday(appCfg.lang_idx, timeinfo.tm_wday),
              timeinfo.tm_mday, timeinfo.tm_mon + 1, timeinfo.tm_year + 1900);
     lv_label_set_text(lbl_clock, clockBuf);
+    if (compact_clock)
+        lv_label_set_text(compact_clock, clockBuf);
 
     updateNowMarkerLine();
 
@@ -804,6 +1039,7 @@ void updateClockAndNightMode()
     }
 }
 
+// Aktualisiert Batterie-/Netzteilstatus in Haupt- und Kompaktansicht.
 void updateBatteryLabel()
 {
     int batLevel = M5.Power.getBatteryLevel();
@@ -814,6 +1050,8 @@ void updateBatteryLabel()
     {
         lv_label_set_text(lbl_battery, "AC");
         lv_obj_set_style_text_color(lbl_battery, lv_color_hex(THEMES[idx].text_muted), 0);
+        if (compact_battery)
+            lv_label_set_text(compact_battery, "AC");
         return;
     }
     char batBuf[32];
@@ -833,6 +1071,8 @@ void updateBatteryLabel()
         lv_obj_set_style_text_color(lbl_battery, lv_color_hex(THEMES[idx].text_muted), 0);
     }
     lv_label_set_text(lbl_battery, batBuf);
+    if (compact_battery)
+        lv_label_set_text(compact_battery, batBuf);
 }
 void refreshSystemTab()
 {
@@ -948,6 +1188,8 @@ static void night_btn_cb(lv_event_t *e)
 }
 static uint16_t idleDimDelayFromDropdown(lv_obj_t *dropdown);
 static uint16_t idleDimDelayDropdownIndex(uint16_t minutes);
+static void applyTextModeToObject(lv_obj_t *obj, bool large);
+static void applyTextModeRecursive(lv_obj_t *obj, bool large);
 static void open_setup_cb(lv_event_t *e)
 {
     if (lv_event_get_code(e) == LV_EVENT_CLICKED)
@@ -965,6 +1207,8 @@ static void open_setup_cb(lv_event_t *e)
         }
         lv_dropdown_set_selected(dd_theme, appCfg.theme_idx);
         lv_dropdown_set_selected(dd_lang, appCfg.lang_idx);
+        uint8_t displayMode = appCfg.dashboard_mode == 2 ? 2 : (appCfg.large_text_mode ? 1 : 0);
+        lv_dropdown_set_selected(dd_dashboard, displayMode);
         lv_dropdown_set_selected(dd_fuel1, fuelToDropdownIdx(appCfg.fuel1));
         lv_dropdown_set_selected(dd_fuel2, fuelToDropdownIdx(appCfg.fuel2));
         lv_slider_set_value(sl_brightness_active, appCfg.brightness_active, LV_ANIM_OFF);
@@ -1017,6 +1261,131 @@ static uint16_t idleDimDelayDropdownIndex(uint16_t minutes)
     }
     return 2;
 }
+static void applyTextModeToObject(lv_obj_t *obj, bool large)
+{
+    if (!obj)
+        return;
+    const lv_font_t *font = lv_obj_get_style_text_font(obj, LV_PART_MAIN);
+    const lv_font_t *target = font;
+    if (large)
+    {
+        if (font == &lv_font_montserrat_14)
+            target = &lv_font_montserrat_16;
+        else if (font == &lv_font_montserrat_16)
+            target = &lv_font_montserrat_20;
+        else if (font == &lv_font_montserrat_20)
+            target = &lv_font_montserrat_28;
+        else if (font == &lv_font_montserrat_28)
+            target = &lv_font_montserrat_48;
+    }
+    else
+    {
+        if (font == &lv_font_montserrat_16)
+            target = &lv_font_montserrat_14;
+        else if (font == &lv_font_montserrat_20)
+            target = &lv_font_montserrat_16;
+        else if (font == &lv_font_montserrat_28)
+            target = &lv_font_montserrat_20;
+        else if (font == &lv_font_montserrat_48)
+            target = &lv_font_montserrat_28;
+    }
+    lv_obj_set_style_text_font(obj, target, LV_PART_MAIN);
+}
+static void applyTextModeRecursive(lv_obj_t *obj, bool large)
+{
+    if (!obj)
+        return;
+    applyTextModeToObject(obj, large);
+    uint32_t count = lv_obj_get_child_count(obj);
+    for (uint32_t i = 0; i < count; i++)
+        applyTextModeRecursive(lv_obj_get_child(obj, i), large);
+}
+void applyLargeTextMode()
+{
+    static bool mainLargeApplied = false;
+    if (!appCfg.large_text_mode)
+    {
+        if (mainLargeApplied && scr_main)
+            applyTextModeRecursive(scr_main, false);
+        mainLargeApplied = false;
+        if (lbl_city_header)
+        {
+            lv_obj_set_style_text_font(lbl_city_header, &lv_font_montserrat_28, LV_PART_MAIN);
+            lv_obj_set_width(lbl_city_header, 250);
+            lv_obj_set_height(lbl_city_header, STATUS_BAR_HEIGHT);
+            lv_obj_set_pos(lbl_city_header, 30, STATUS_BAR_Y);
+            updateCityMarquee(lbl_city_header, lv_obj_get_x(lbl_clock));
+        }
+        if (lbl_clock)
+        {
+            lv_obj_set_style_text_font(lbl_clock, &lv_font_montserrat_20, LV_PART_MAIN);
+            lv_obj_set_height(lbl_clock, STATUS_BAR_HEIGHT);
+            lv_obj_set_pos(lbl_clock, 250, STATUS_BAR_Y);
+            lv_obj_set_width(lbl_clock, 360);
+        }
+        if (lbl_battery)
+            styleStatusLabel(lbl_battery);
+        if (lbl_status)
+            styleStatusLabel(lbl_status);
+        if (lbl_btn_night)
+            lv_obj_set_style_text_font(lbl_btn_night, &lv_font_montserrat_20, LV_PART_MAIN);
+        if (lbl_btn_refresh)
+            lv_obj_set_style_text_font(lbl_btn_refresh, &lv_font_montserrat_20, LV_PART_MAIN);
+        if (lbl_btn_setup)
+            lv_obj_set_style_text_font(lbl_btn_setup, &lv_font_montserrat_20, LV_PART_MAIN);
+        for (int i = 0; i < 2; i++)
+        {
+            if (lbl_st_price1[i])
+                lv_obj_set_style_text_font(lbl_st_price1[i], &lv_font_montserrat_20, LV_PART_MAIN);
+            if (lbl_st_price2[i])
+                lv_obj_set_style_text_font(lbl_st_price2[i], &lv_font_montserrat_20, LV_PART_MAIN);
+        }
+        return;
+    }
+
+    if (scr_main && !mainLargeApplied)
+        applyTextModeRecursive(scr_main, appCfg.large_text_mode);
+    mainLargeApplied = true;
+    if (lbl_cur_temp)
+        lv_obj_set_style_text_font(lbl_cur_temp, appCfg.large_text_mode ? &lv_font_montserrat_48 : &lv_font_montserrat_48, LV_PART_MAIN);
+
+    if (lbl_city_header)
+    {
+        lv_obj_set_style_text_font(lbl_city_header, &lv_font_montserrat_28, LV_PART_MAIN);
+        lv_obj_set_width(lbl_city_header, 250);
+        lv_obj_set_height(lbl_city_header, STATUS_BAR_HEIGHT);
+        lv_obj_set_pos(lbl_city_header, 30, STATUS_BAR_Y);
+        updateCityMarquee(lbl_city_header, lv_obj_get_x(lbl_clock));
+    }
+    if (lbl_clock)
+    {
+        lv_obj_set_style_text_font(lbl_clock, &lv_font_montserrat_20, LV_PART_MAIN);
+        lv_obj_set_height(lbl_clock, STATUS_BAR_HEIGHT);
+        lv_obj_set_pos(lbl_clock, 250, STATUS_BAR_Y);
+        lv_obj_set_width(lbl_clock, 360);
+        lv_label_set_long_mode(lbl_clock, LV_LABEL_LONG_CLIP);
+    }
+    // Diese Labels gehören zur Statusleiste und dürfen durch den
+    // rekursiven Grossmodus nicht auf eine grössere Schrift hochskaliert werden.
+    if (lbl_battery)
+        styleStatusLabel(lbl_battery);
+    if (lbl_status)
+        styleStatusLabel(lbl_status);
+    if (lbl_btn_night)
+        lv_obj_set_style_text_font(lbl_btn_night, &lv_font_montserrat_20, LV_PART_MAIN);
+    if (lbl_btn_refresh)
+        lv_obj_set_style_text_font(lbl_btn_refresh, &lv_font_montserrat_20, LV_PART_MAIN);
+    if (lbl_btn_setup)
+        lv_obj_set_style_text_font(lbl_btn_setup, &lv_font_montserrat_20, LV_PART_MAIN);
+
+    for (int i = 0; i < 2; i++)
+    {
+        if (lbl_st_price1[i])
+            lv_obj_set_style_text_font(lbl_st_price1[i], &lv_font_montserrat_28, LV_PART_MAIN);
+        if (lbl_st_price2[i])
+            lv_obj_set_style_text_font(lbl_st_price2[i], &lv_font_montserrat_28, LV_PART_MAIN);
+    }
+}
 static bool parseTimeMinutes(const char *text, uint16_t &minutes)
 {
     unsigned hour = 0, minute = 0;
@@ -1033,7 +1402,7 @@ static void close_setup_cb(lv_event_t *e)
     if (lv_event_get_code(e) == LV_EVENT_CLICKED)
     {
         M5.Speaker.tone(900, 40);
-        lv_screen_load(scr_main);
+        lv_screen_load(appCfg.dashboard_mode == 2 ? scr_compact : scr_main);
     }
 }
 static void scan_wifi_cb(lv_event_t *e)
@@ -1158,6 +1527,9 @@ static void save_setup_cb(lv_event_t *e)
         appCfg.city = newCity;
         appCfg.theme_idx = (uint8_t)lv_dropdown_get_selected(dd_theme);
         appCfg.lang_idx = (uint8_t)lv_dropdown_get_selected(dd_lang);
+        uint8_t displayMode = (uint8_t)lv_dropdown_get_selected(dd_dashboard);
+        appCfg.large_text_mode = (displayMode == 1);
+        appCfg.dashboard_mode = (displayMode == 2) ? 2 : 0;
         appCfg.fuel1 = dropdownIdxToFuel(lv_dropdown_get_selected(dd_fuel1));
         appCfg.fuel2 = dropdownIdxToFuel(lv_dropdown_get_selected(dd_fuel2));
         appCfg.brightness_active = (uint8_t)lv_slider_get_value(sl_brightness_active);
@@ -1178,8 +1550,9 @@ static void save_setup_cb(lv_event_t *e)
         M5.Display.setBrightness(appCfg.brightness_active);
         applyActiveTheme();
         applyActiveLanguage();
+        applyLargeTextMode();
         updateBatteryLabel();
-        lv_screen_load(scr_main);
+        lv_screen_load(appCfg.dashboard_mode == 2 ? scr_compact : scr_main);
         if (wifiChanged)
         {
             resetWifiFastConnect();
@@ -1220,6 +1593,9 @@ static void refresh_btn_cb(lv_event_t *e)
     }
 }
 
+// Baut den Einstellungsbildschirm mit WLAN-, Tankstellen- und System-Tabs.
+// Die Kopfzeile und die Tab-Inhalte werden separat positioniert; Eingaben
+// werden ueber die vorhandenen LVGL-Callback-Funktionen verarbeitet.
 void buildSetupScreen()
 {
     uint8_t l = appCfg.lang_idx;
@@ -1230,11 +1606,12 @@ void buildSetupScreen()
     lv_label_set_text(lbl_setup_title, tr(l, STR_SETUP_TITLE));
     lv_obj_set_style_text_font(lbl_setup_title, &lv_font_montserrat_28, 0);
     lv_obj_set_style_text_color(lbl_setup_title, lv_color_hex(0xFFFFFF), 0);
-    lv_obj_set_pos(lbl_setup_title, 30, 18);
+    lv_obj_set_pos(lbl_setup_title, 30, SETUP_HEADER_Y);
+    lv_obj_set_height(lbl_setup_title, SETUP_HEADER_HEIGHT);
 
     lv_obj_t *btn_back = lv_button_create(scr_setup);
-    lv_obj_set_size(btn_back, 150, 44);
-    lv_obj_align(btn_back, LV_ALIGN_TOP_RIGHT, -200, 14);
+    lv_obj_set_size(btn_back, 150, SETUP_HEADER_HEIGHT);
+    lv_obj_align(btn_back, LV_ALIGN_TOP_RIGHT, -200, SETUP_HEADER_Y);
     lv_obj_set_style_bg_color(btn_back, lv_color_hex(0x334155), 0);
     lv_obj_add_event_cb(btn_back, close_setup_cb, LV_EVENT_CLICKED, NULL);
     lbl_setup_cancel = lv_label_create(btn_back);
@@ -1242,8 +1619,8 @@ void buildSetupScreen()
     lv_obj_center(lbl_setup_cancel);
 
     lv_obj_t *btn_save = lv_button_create(scr_setup);
-    lv_obj_set_size(btn_save, 150, 44);
-    lv_obj_align(btn_save, LV_ALIGN_TOP_RIGHT, -30, 14);
+    lv_obj_set_size(btn_save, 150, SETUP_HEADER_HEIGHT);
+    lv_obj_align(btn_save, LV_ALIGN_TOP_RIGHT, -30, SETUP_HEADER_Y);
     lv_obj_set_style_bg_color(btn_save, lv_color_hex(0x16A34A), 0);
     lv_obj_add_event_cb(btn_save, save_setup_cb, LV_EVENT_CLICKED, NULL);
     lbl_setup_save = lv_label_create(btn_save);
@@ -1334,6 +1711,26 @@ void buildSetupScreen()
     lv_obj_set_size(dd_lang, 280, 48);
     lv_obj_set_pos(dd_lang, 880, 124);
 
+    lv_obj_t *lbl_dashboard_mode = lv_label_create(tab_wifi);
+    lv_label_set_text(lbl_dashboard_mode, tr(l, STR_SCREEN_MODE));
+    lv_obj_set_style_text_color(lbl_dashboard_mode, lv_color_hex(0x94A3B8), 0);
+    lv_obj_set_pos(lbl_dashboard_mode, 300, 190);
+    dd_dashboard = lv_dropdown_create(tab_wifi);
+    switch (l)
+    {
+    case 1:
+        lv_dropdown_set_options(dd_dashboard, "Normal\nLarge\nCompact Overview");
+        break;
+    case 2:
+        lv_dropdown_set_options(dd_dashboard, "Normal\nGrande\nVista compacta");
+        break;
+    default:
+        lv_dropdown_set_options(dd_dashboard, "Normal\nGross\nKompakte Uebersicht");
+        break;
+    }
+    lv_obj_set_size(dd_dashboard, 280, 48);
+    lv_obj_set_pos(dd_dashboard, 300, 220);
+
     lbl_brightness_active = lv_label_create(tab_wifi);
     lv_label_set_text(lbl_brightness_active, tr(l, STR_BRIGHTNESS_ACTIVE));
     lv_obj_set_style_text_color(lbl_brightness_active, lv_color_hex(0x94A3B8), 0);
@@ -1366,10 +1763,10 @@ void buildSetupScreen()
     lbl_night_start = lv_label_create(tab_wifi);
     lv_label_set_text(lbl_night_start, tr(l, STR_NIGHT_START));
     lv_obj_set_style_text_color(lbl_night_start, lv_color_hex(0x94A3B8), 0);
-    lv_obj_set_pos(lbl_night_start, 900, 270);
+    lv_obj_set_pos(lbl_night_start, 600, 370);
     ta_night_start = lv_textarea_create(tab_wifi);
     lv_obj_set_size(ta_night_start, 260, 48);
-    lv_obj_set_pos(ta_night_start, 900, 300);
+    lv_obj_set_pos(ta_night_start, 600, 400);
     lv_textarea_set_one_line(ta_night_start, true);
     lv_textarea_set_max_length(ta_night_start, 5);
     lv_obj_add_event_cb(ta_night_start, setup_ta_focus_cb, LV_EVENT_FOCUSED, NULL);
@@ -1501,6 +1898,351 @@ void buildSetupScreen()
     lv_obj_add_event_cb(kb_setup, kb_setup_event_cb, LV_EVENT_ALL, NULL);
 }
 
+// Synchronisiert Datenobjekte der Hauptansicht in die kompakte Übersicht.
+// Die kompakten Objekte sind eigenstaendige LVGL-Objekte; sie erhalten daher
+// Textwerte, Farben oder Zustände aus der Hauptansicht bzw. den Datenmodulen.
+void syncCompactDashboard()
+{
+    if (!scr_compact)
+        return;
+    if (lbl_city_header)
+    {
+        lv_label_set_text(compact_city, lv_label_get_text(lbl_city_header));
+        updateCityMarquee(compact_city, lv_obj_get_x(compact_clock));
+    }
+    if (lbl_clock)
+    {
+        lv_label_set_text(compact_clock, lv_label_get_text(lbl_clock));
+        lv_obj_set_pos(compact_clock, 250, STATUS_BAR_Y);
+        lv_obj_set_width(compact_clock, 360);
+        lv_obj_set_height(compact_clock, STATUS_BAR_HEIGHT);
+        lv_obj_set_style_text_align(compact_clock, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_long_mode(compact_clock, LV_LABEL_LONG_CLIP);
+    }
+    if (lbl_status)
+        lv_label_set_text(compact_status, lv_label_get_text(lbl_status));
+    if (lbl_battery)
+        lv_label_set_text(compact_battery, lv_label_get_text(lbl_battery));
+    if (lbl_cur_temp)
+        lv_label_set_text(compact_weather_temp, lv_label_get_text(lbl_cur_temp));
+    if (lbl_cur_desc)
+        lv_label_set_text(compact_weather_desc, lv_label_get_text(lbl_cur_desc));
+    if (lbl_cur_details)
+        lv_label_set_text(compact_weather_details, lv_label_get_text(lbl_cur_details));
+    if (lbl_alert)
+    {
+        lv_label_set_text(compact_alert, lv_label_get_text(lbl_alert));
+        enableDwdMarquee(compact_alert);
+    }
+    if (lbl_trash)
+        lv_label_set_text(compact_trash, lv_label_get_text(lbl_trash));
+    if (card_alert && compact_alert_card)
+    {
+        lv_color_t alertBg = lv_obj_get_style_bg_color(card_alert, LV_PART_MAIN);
+        lv_color_t alertText = lv_obj_get_style_text_color(lbl_alert, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(compact_alert_card, alertBg, 0);
+        lv_obj_set_style_text_color(compact_alert, alertText, 0);
+    }
+    if (card_trash && compact_trash_card)
+    {
+        lv_color_t trashBg = lv_obj_get_style_bg_color(card_trash, LV_PART_MAIN);
+        lv_color_t trashText = lv_obj_get_style_text_color(lbl_trash, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(compact_trash_card, trashBg, 0);
+        lv_obj_set_style_text_color(compact_trash, trashText, 0);
+    }
+    if (lbl_st_name[0])
+        lv_label_set_text(compact_fuel_name[0], lv_label_get_text(lbl_st_name[0]));
+    if (lbl_st_name[1])
+        lv_label_set_text(compact_fuel_name[1], lv_label_get_text(lbl_st_name[1]));
+    if (lbl_st_price1[0])
+        lv_label_set_text(compact_fuel_price1[0], lv_label_get_text(lbl_st_price1[0]));
+    if (lbl_st_price1[1])
+        lv_label_set_text(compact_fuel_price1[1], lv_label_get_text(lbl_st_price1[1]));
+    for (int i = 0; i < 2; i++)
+    {
+        const char *p2 = lbl_st_price2[i] ? lv_label_get_text(lbl_st_price2[i]) : "";
+        const char *closedText = tr(appCfg.lang_idx, STR_CLOSED);
+        bool hasP2 = appCfg.fuel1 != appCfg.fuel2 &&
+                     p2 && p2[0] && strcmp(p2, "---") != 0 &&
+                     strcmp(p2, closedText) != 0;
+        if (lbl_st_price2[i])
+            lv_label_set_text(compact_fuel_price2[i], p2);
+        if (!hasP2)
+        {
+            lv_obj_set_hidden(compact_fuel_price2[i], true);
+            lv_obj_set_width(compact_fuel_price1[i], 620);
+        }
+        else
+        {
+            lv_obj_set_hidden(compact_fuel_price2[i], false);
+            lv_obj_set_width(compact_fuel_price1[i], 300);
+            lv_obj_set_width(compact_fuel_price2[i], 300);
+        }
+    }
+}
+
+// Baut die komplette kompakte Übersicht einschliesslich Statuszeile,
+// Wetterkarte, 24h-Forecast, DWD-/Müllkarten und Tankstellenbereich.
+void buildCompactDashboard()
+{
+    scr_compact = lv_obj_create(NULL);
+    lv_obj_set_size(scr_compact, 1280, 720);
+    lv_obj_set_style_bg_color(scr_compact, lv_color_hex(0x0F131C), 0);
+
+    compact_city = lv_label_create(scr_compact);
+    lv_label_set_text(compact_city, appCfg.city.c_str());
+    styleCityLabel(compact_city);
+    lv_obj_set_pos(compact_city, 30, STATUS_BAR_Y);
+    lv_obj_set_height(compact_city, STATUS_BAR_HEIGHT);
+    lv_obj_set_width(compact_city, 250);
+
+    compact_clock = lv_label_create(scr_compact);
+    lv_label_set_text(compact_clock, "--:--:--");
+    styleStatusLabel(compact_clock);
+    lv_obj_set_style_text_color(compact_clock, lv_color_hex(0x38BDF8), 0);
+    lv_obj_set_pos(compact_clock, 250, STATUS_BAR_Y);
+    lv_obj_set_height(compact_clock, STATUS_BAR_HEIGHT);
+    lv_obj_set_width(compact_clock, 360);
+    lv_obj_set_style_text_align(compact_clock, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(compact_clock, LV_LABEL_LONG_CLIP);
+    updateCityMarquee(compact_city, lv_obj_get_x(compact_clock));
+
+    compact_battery = lv_label_create(scr_compact);
+    lv_label_set_text(compact_battery, "Bat: --%");
+    styleStatusLabel(compact_battery);
+    lv_obj_set_pos(compact_battery, 565, STATUS_BAR_Y);
+    lv_obj_set_width(compact_battery, 110);
+    lv_obj_set_height(compact_battery, STATUS_BAR_HEIGHT);
+    lv_obj_set_style_text_align(compact_battery, LV_TEXT_ALIGN_CENTER, 0);
+
+    compact_status = lv_label_create(scr_compact);
+    lv_label_set_text(compact_status, "");
+    styleStatusLabel(compact_status);
+    lv_obj_set_style_text_color(compact_status, lv_color_hex(0x94A3B8), 0);
+    lv_obj_set_pos(compact_status, 665, STATUS_BAR_Y);
+    lv_obj_set_width(compact_status, 200);
+    lv_obj_set_height(compact_status, STATUS_BAR_HEIGHT);
+    lv_obj_set_style_text_align(compact_status, LV_TEXT_ALIGN_CENTER, 0);
+
+    lv_obj_t *btn_night_compact = lv_button_create(scr_compact);
+    lv_obj_set_size(btn_night_compact, 95, STATUS_BAR_HEIGHT);
+    lv_obj_align(btn_night_compact, LV_ALIGN_TOP_RIGHT, -295, STATUS_BAR_Y);
+    lv_obj_add_event_cb(btn_night_compact, night_btn_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *lbl_night_compact = lv_label_create(btn_night_compact);
+    lv_label_set_text(lbl_night_compact, tr(appCfg.lang_idx, STR_NIGHT_BTN));
+    lv_obj_set_style_text_font(lbl_night_compact, &lv_font_montserrat_20, 0);
+    lv_obj_center(lbl_night_compact);
+
+    lv_obj_t *btn_refresh_compact = lv_button_create(scr_compact);
+    lv_obj_set_size(btn_refresh_compact, 115, STATUS_BAR_HEIGHT);
+    lv_obj_align(btn_refresh_compact, LV_ALIGN_TOP_RIGHT, -165, STATUS_BAR_Y);
+    lv_obj_add_event_cb(btn_refresh_compact, refresh_btn_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *lbl_refresh_compact = lv_label_create(btn_refresh_compact);
+    lv_label_set_text(lbl_refresh_compact, tr(appCfg.lang_idx, STR_UPDATE_BTN));
+    lv_obj_set_style_text_font(lbl_refresh_compact, &lv_font_montserrat_20, 0);
+    lv_obj_center(lbl_refresh_compact);
+
+    lv_obj_t *btn_setup_compact = lv_button_create(scr_compact);
+    lv_obj_set_size(btn_setup_compact, 115, STATUS_BAR_HEIGHT);
+    lv_obj_align(btn_setup_compact, LV_ALIGN_TOP_RIGHT, -30, STATUS_BAR_Y);
+    lv_obj_add_event_cb(btn_setup_compact, open_setup_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *lbl_setup_compact = lv_label_create(btn_setup_compact);
+    lv_label_set_text(lbl_setup_compact, tr(appCfg.lang_idx, STR_SETUP_BTN));
+    lv_obj_set_style_text_font(lbl_setup_compact, &lv_font_montserrat_20, 0);
+    lv_obj_center(lbl_setup_compact);
+
+    lv_obj_t *weather_card = lv_obj_create(scr_compact);
+    lv_obj_set_size(weather_card, 520, 296);
+    lv_obj_set_pos(weather_card, 30, 76);
+    createCardStyle(weather_card);
+    // Kompakte Wetterkarte: Links Icon und Temperatur, mittig ENV.III,
+    // darunter Wetterbeschreibung und vorhandene Detailinformationen.
+    compact_weather_icon = lv_obj_create(weather_card);
+    lv_obj_set_size(compact_weather_icon, 160, 120);
+    lv_obj_set_pos(compact_weather_icon, 10, 10);
+    lv_obj_set_style_bg_opa(compact_weather_icon, LV_OPA_TRANSP, 0);
+    compact_weather_temp = lv_label_create(weather_card);
+    lv_label_set_text(compact_weather_temp, "--.- C");
+    lv_obj_set_style_text_font(compact_weather_temp, &lv_font_montserrat_48, 0);
+    lv_obj_set_style_text_color(compact_weather_temp, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_set_pos(compact_weather_temp, 280, 35);
+    lv_obj_set_width(compact_weather_temp, 220);
+    lv_obj_set_style_text_align(compact_weather_temp, LV_TEXT_ALIGN_CENTER, 0);
+    compact_weather_desc = lv_label_create(weather_card);
+    lv_obj_set_style_text_font(compact_weather_desc, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_color(compact_weather_desc, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_set_width(compact_weather_desc, 480);
+    lv_label_set_long_mode(compact_weather_desc, LV_LABEL_LONG_CLIP);
+    lv_obj_set_pos(compact_weather_desc, 20, 160);
+    lv_obj_set_style_text_align(compact_weather_desc, LV_TEXT_ALIGN_CENTER, 0);
+    compact_weather_details = lv_label_create(weather_card);
+    lv_label_set_long_mode(compact_weather_details, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(compact_weather_details, 480);
+    lv_obj_set_style_text_font(compact_weather_details, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(compact_weather_details, lv_color_hex(0xCBD5E1), 0);
+    lv_obj_set_pos(compact_weather_details, 20, 195);
+    lv_obj_set_style_text_align(compact_weather_details, LV_TEXT_ALIGN_LEFT, 0);
+    compact_indoor_env = lv_label_create(weather_card);
+    lv_label_set_text(compact_indoor_env, "");
+    lv_obj_set_style_text_font(compact_indoor_env, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_color(compact_indoor_env, lv_color_hex(0x38BDF8), 0);
+    lv_obj_set_width(compact_indoor_env, 480);
+    lv_obj_set_style_text_align(compact_indoor_env, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(compact_indoor_env, 20, 125);
+    lv_obj_set_hidden(compact_indoor_env, true);
+
+    compact_card_forecast = lv_obj_create(scr_compact);
+    lv_obj_set_size(compact_card_forecast, 520, 296);
+    lv_obj_set_pos(compact_card_forecast, 30, 384);
+    createCardStyle(compact_card_forecast);
+    // 24h-Forecast der kompakten Ansicht:
+    // Temperaturreihe links/blau, Regenwahrscheinlichkeit rechts/lila,
+    // Temperatur- und Prozent-Skalen sowie Uhrmarken analog zur Hauptansicht.
+    compact_lbl_chart_range = lv_label_create(compact_card_forecast);
+    lv_label_set_text(compact_lbl_chart_range, "24h");
+    lv_obj_set_style_text_font(compact_lbl_chart_range, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_color(compact_lbl_chart_range, lv_color_hex(0x8E9BB0), 0);
+    lv_obj_set_pos(compact_lbl_chart_range, 12, 8);
+    lv_obj_set_width(compact_lbl_chart_range, 90);
+    lv_label_set_long_mode(compact_lbl_chart_range, LV_LABEL_LONG_CLIP);
+    compact_lbl_temp_legend = lv_label_create(compact_card_forecast);
+    lv_label_set_text(compact_lbl_temp_legend, LV_SYMBOL_MINUS " Temperatur");
+    lv_obj_set_style_text_font(compact_lbl_temp_legend, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(compact_lbl_temp_legend, lv_color_hex(0x38BDF8), 0);
+    lv_obj_set_pos(compact_lbl_temp_legend, 105, 8);
+    lv_obj_set_width(compact_lbl_temp_legend, 205);
+    lv_label_set_long_mode(compact_lbl_temp_legend, LV_LABEL_LONG_CLIP);
+    compact_lbl_rain_legend = lv_label_create(compact_card_forecast);
+    lv_label_set_text(compact_lbl_rain_legend, LV_SYMBOL_MINUS " Regenrisiko");
+    lv_obj_set_style_text_font(compact_lbl_rain_legend, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(compact_lbl_rain_legend, lv_color_hex(0xA855F7), 0);
+    lv_obj_set_pos(compact_lbl_rain_legend, 320, 8);
+    lv_obj_set_width(compact_lbl_rain_legend, 190);
+    lv_label_set_long_mode(compact_lbl_rain_legend, LV_LABEL_LONG_CLIP);
+    compact_chart_hourly = lv_chart_create(compact_card_forecast);
+    lv_obj_set_size(compact_chart_hourly, 430, 226);
+    lv_obj_set_pos(compact_chart_hourly, 45, 38);
+    lv_chart_set_type(compact_chart_hourly, LV_CHART_TYPE_LINE);
+    lv_chart_set_point_count(compact_chart_hourly, 24);
+    lv_chart_set_div_line_count(compact_chart_hourly, 3, 6);
+    lv_obj_set_style_bg_color(compact_chart_hourly, lv_color_hex(0x151B28), 0);
+    lv_obj_set_style_border_color(compact_chart_hourly, lv_color_hex(0x2D384E), 0);
+    compact_ser_temp = lv_chart_add_series(compact_chart_hourly, lv_color_hex(0x38BDF8), LV_CHART_AXIS_PRIMARY_Y);
+    compact_ser_rain = lv_chart_add_series(compact_chart_hourly, lv_color_hex(0xA855F7), LV_CHART_AXIS_SECONDARY_Y);
+    compact_line_now = lv_obj_create(compact_card_forecast);
+    lv_obj_set_size(compact_line_now, 2, 226);
+    lv_obj_set_pos(compact_line_now, 45, 38);
+    lv_obj_set_style_bg_color(compact_line_now, lv_color_hex(0xEF4444), 0);
+    lv_obj_set_style_bg_opa(compact_line_now, LV_OPA_90, 0);
+    lv_obj_set_style_border_width(compact_line_now, 0, 0);
+    lv_obj_set_style_radius(compact_line_now, 0, 0);
+    lv_obj_set_scrollable(compact_line_now, false);
+    lv_obj_set_clickable(compact_line_now, false);
+    lv_obj_set_hidden(compact_line_now, true);
+    compact_lbl_y_max = lv_label_create(compact_card_forecast);
+    lv_label_set_text(compact_lbl_y_max, "-- C");
+    lv_obj_set_style_text_font(compact_lbl_y_max, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(compact_lbl_y_max, lv_color_hex(0x38BDF8), 0);
+    lv_obj_set_pos(compact_lbl_y_max, 2, 38);
+    compact_lbl_y_mid = lv_label_create(compact_card_forecast);
+    lv_label_set_text(compact_lbl_y_mid, "-- C");
+    lv_obj_set_style_text_font(compact_lbl_y_mid, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(compact_lbl_y_mid, lv_color_hex(0x38BDF8), 0);
+    lv_obj_set_pos(compact_lbl_y_mid, 2, 154);
+    compact_lbl_y_min = lv_label_create(compact_card_forecast);
+    lv_label_set_text(compact_lbl_y_min, "-- C");
+    lv_obj_set_style_text_font(compact_lbl_y_min, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(compact_lbl_y_min, lv_color_hex(0x38BDF8), 0);
+    lv_obj_set_pos(compact_lbl_y_min, 2, 244);
+    const char *compactRainLabels[3] = {"100%", "50%", "0%"};
+    int compactRainOffsets[3] = {38, 154, 244};
+    for (int i = 0; i < 3; i++)
+    {
+        lv_obj_t *lbl_rain_scale = lv_label_create(compact_card_forecast);
+        lv_label_set_text(lbl_rain_scale, compactRainLabels[i]);
+        lv_obj_set_style_text_font(lbl_rain_scale, &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_color(lbl_rain_scale, lv_color_hex(0xA855F7), 0);
+        lv_obj_set_pos(lbl_rain_scale, 478, compactRainOffsets[i]);
+    }
+    const char *compactTimeLabels[5] = {"00:00", "06:00", "12:00", "18:00", "23:00"};
+    int compactTimeOffsets[5] = {15, 122, 230, 338, 445};
+    for (int i = 0; i < 5; i++)
+    {
+        lv_obj_t *lbl_time = lv_label_create(compact_card_forecast);
+        lv_label_set_text(lbl_time, compactTimeLabels[i]);
+        lv_obj_set_style_text_font(lbl_time, &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_color(lbl_time, lv_color_hex(0x94A3B8), 0);
+        lv_obj_set_pos(lbl_time, compactTimeOffsets[i], 279);
+        lv_obj_set_width(lbl_time, 60);
+        lv_obj_set_height(lbl_time, 17);
+        lv_obj_set_style_text_align(lbl_time, LV_TEXT_ALIGN_CENTER, 0);
+    }
+
+    compact_alert_card = lv_obj_create(scr_compact);
+    lv_obj_set_size(compact_alert_card, 680, 120);
+    lv_obj_set_pos(compact_alert_card, 570, 76);
+    lv_obj_set_style_bg_color(compact_alert_card, lv_color_hex(0x166534), 0);
+    lv_obj_set_style_radius(compact_alert_card, 12, 0);
+    lv_obj_set_style_border_width(compact_alert_card, 0, 0);
+    compact_alert = lv_label_create(compact_alert_card);
+    lv_obj_set_width(compact_alert, 640);
+    lv_obj_set_style_text_font(compact_alert, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_color(compact_alert, lv_color_hex(0xDCFCE7), 0);
+    lv_obj_align(compact_alert, LV_ALIGN_LEFT_MID, 20, 0);
+    lv_obj_set_style_text_align(compact_alert, LV_TEXT_ALIGN_LEFT, 0);
+    setDwdMarqueeText(compact_alert, "");
+
+    compact_trash_card = lv_obj_create(scr_compact);
+    lv_obj_set_size(compact_trash_card, 680, 100);
+    lv_obj_set_pos(compact_trash_card, 570, 210);
+    lv_obj_set_style_bg_color(compact_trash_card, lv_color_hex(0x7DD3FC), 0);
+    lv_obj_set_style_radius(compact_trash_card, 12, 0);
+    lv_obj_set_style_border_width(compact_trash_card, 0, 0);
+    compact_trash = lv_label_create(compact_trash_card);
+    lv_label_set_long_mode(compact_trash, LV_LABEL_LONG_SCROLL_CIRCULAR);
+    lv_obj_set_width(compact_trash, 640);
+    lv_obj_set_style_text_font(compact_trash, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_color(compact_trash, lv_color_hex(0x0F172A), 0);
+    lv_obj_align(compact_trash, LV_ALIGN_LEFT_MID, 20, 0);
+    lv_obj_set_style_text_align(compact_trash, LV_TEXT_ALIGN_LEFT, 0);
+
+    lv_obj_t *fuel_card = lv_obj_create(scr_compact);
+    lv_obj_set_size(fuel_card, 680, 350);
+    lv_obj_set_pos(fuel_card, 570, 330);
+    createCardStyle(fuel_card);
+    compact_fuel_title = lv_label_create(fuel_card);
+    lv_label_set_text(compact_fuel_title, tr(appCfg.lang_idx, STR_FUEL_TITLE));
+    lv_obj_set_style_text_font(compact_fuel_title, &lv_font_montserrat_28, 0);
+    lv_obj_set_pos(compact_fuel_title, 20, 10);
+    for (int i = 0; i < 2; i++)
+    {
+        int y = 55 + i * 145;
+        compact_fuel_name[i] = lv_label_create(fuel_card);
+        lv_obj_set_style_text_font(compact_fuel_name[i], &lv_font_montserrat_28, 0);
+        lv_obj_set_style_text_color(compact_fuel_name[i], lv_color_hex(0x38BDF8), 0);
+        lv_obj_set_pos(compact_fuel_name[i], 20, y);
+        lv_obj_set_width(compact_fuel_name[i], 640);
+        lv_label_set_long_mode(compact_fuel_name[i], LV_LABEL_LONG_CLIP);
+        lv_obj_set_style_text_align(compact_fuel_name[i], LV_TEXT_ALIGN_CENTER, 0);
+        compact_fuel_price1[i] = lv_label_create(fuel_card);
+        lv_obj_set_style_text_font(compact_fuel_price1[i], &lv_font_montserrat_48, 0);
+        lv_obj_set_style_text_color(compact_fuel_price1[i], lv_color_hex(0xFFFFFF), 0);
+        lv_obj_set_pos(compact_fuel_price1[i], 20, y + 40);
+        lv_obj_set_width(compact_fuel_price1[i], 300);
+        lv_obj_set_style_text_align(compact_fuel_price1[i], LV_TEXT_ALIGN_CENTER, 0);
+        compact_fuel_price2[i] = lv_label_create(fuel_card);
+        lv_obj_set_style_text_font(compact_fuel_price2[i], &lv_font_montserrat_48, 0);
+        lv_obj_set_style_text_color(compact_fuel_price2[i], lv_color_hex(0xFBBF24), 0);
+        lv_obj_set_pos(compact_fuel_price2[i], 350, y + 40);
+        lv_obj_set_width(compact_fuel_price2[i], 300);
+        lv_obj_set_style_text_align(compact_fuel_price2[i], LV_TEXT_ALIGN_CENTER, 0);
+    }
+    syncCompactDashboard();
+}
+
+// Baut die normale bzw. grosse Hauptansicht. Gross und Normal verwenden
+// weitgehend dieselben Objektinstanzen und unterscheiden sich ueber
+// Textmodus und wenige Breiten-/Positionswerte.
 void buildDashboard()
 {
     uint8_t l = appCfg.lang_idx;
@@ -1508,52 +2250,64 @@ void buildDashboard()
     lv_obj_set_style_bg_color(scr_main, lv_color_hex(0x0F131C), 0);
     lbl_city_header = lv_label_create(scr_main);
     lv_label_set_text(lbl_city_header, appCfg.city.c_str());
-    lv_obj_set_style_text_font(lbl_city_header, &lv_font_montserrat_28, 0);
+    styleCityLabel(lbl_city_header);
     lv_obj_set_style_text_color(lbl_city_header, lv_color_hex(0xFFFFFF), 0);
-    lv_obj_set_pos(lbl_city_header, 30, 22);
+    lv_obj_set_pos(lbl_city_header, 30, STATUS_BAR_Y);
+    lv_obj_set_height(lbl_city_header, STATUS_BAR_HEIGHT);
+    lv_obj_set_width(lbl_city_header, 250);
     lbl_clock = lv_label_create(scr_main);
     lv_label_set_text(lbl_clock, "--:--:--   --, --.--.----");
-    lv_obj_set_style_text_font(lbl_clock, &lv_font_montserrat_20, 0);
+    styleStatusLabel(lbl_clock);
     lv_obj_set_style_text_color(lbl_clock, lv_color_hex(0x38BDF8), 0);
-    lv_obj_set_pos(lbl_clock, 300, 26);
+    lv_obj_set_pos(lbl_clock, 250, STATUS_BAR_Y);
+    lv_obj_set_height(lbl_clock, STATUS_BAR_HEIGHT);
+    lv_obj_set_width(lbl_clock, 360);
+    lv_label_set_long_mode(lbl_clock, LV_LABEL_LONG_CLIP);
+    updateCityMarquee(lbl_city_header, lv_obj_get_x(lbl_clock));
     lbl_battery = lv_label_create(scr_main);
     lv_label_set_text(lbl_battery, "Bat: --%");
-    lv_obj_set_style_text_font(lbl_battery, &lv_font_montserrat_16, 0);
+    styleStatusLabel(lbl_battery);
     lv_obj_set_style_text_color(lbl_battery, lv_color_hex(0xCBD5E1), 0);
-    lv_obj_align(lbl_battery, LV_ALIGN_TOP_RIGHT, -605, 28);
+    lv_obj_set_width(lbl_battery, 110);
+    lv_obj_set_height(lbl_battery, STATUS_BAR_HEIGHT);
+    lv_obj_set_style_text_align(lbl_battery, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(lbl_battery, 565, STATUS_BAR_Y);
     lbl_status = lv_label_create(scr_main);
     lv_label_set_text(lbl_status, tr(l, STR_STARTING));
-    lv_obj_set_style_text_font(lbl_status, &lv_font_montserrat_16, 0);
+    styleStatusLabel(lbl_status);
     lv_obj_set_style_text_color(lbl_status, lv_color_hex(0x8E9BB0), 0);
-    lv_obj_align(lbl_status, LV_ALIGN_TOP_RIGHT, -415, 28);
+    lv_obj_set_width(lbl_status, 200);
+    lv_obj_set_height(lbl_status, STATUS_BAR_HEIGHT);
+    lv_obj_set_style_text_align(lbl_status, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(lbl_status, 665, STATUS_BAR_Y);
     lv_obj_t *btn_night = lv_button_create(scr_main);
-    lv_obj_set_size(btn_night, 95, 44);
-    lv_obj_align(btn_night, LV_ALIGN_TOP_RIGHT, -295, 18);
+    lv_obj_set_size(btn_night, 95, STATUS_BAR_HEIGHT);
+    lv_obj_align(btn_night, LV_ALIGN_TOP_RIGHT, -295, STATUS_BAR_Y);
     lv_obj_set_style_bg_color(btn_night, lv_color_hex(0x1E293B), 0);
     lv_obj_set_style_radius(btn_night, 12, 0);
     lv_obj_add_event_cb(btn_night, night_btn_cb, LV_EVENT_CLICKED, NULL);
     lbl_btn_night = lv_label_create(btn_night);
     lv_label_set_text(lbl_btn_night, tr(l, STR_NIGHT_BTN));
-    lv_obj_set_style_text_font(lbl_btn_night, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(lbl_btn_night, &lv_font_montserrat_20, 0);
     lv_obj_center(lbl_btn_night);
     lv_obj_t *btn_refresh = lv_button_create(scr_main);
-    lv_obj_set_size(btn_refresh, 115, 44);
-    lv_obj_align(btn_refresh, LV_ALIGN_TOP_RIGHT, -165, 18);
+    lv_obj_set_size(btn_refresh, 115, STATUS_BAR_HEIGHT);
+    lv_obj_align(btn_refresh, LV_ALIGN_TOP_RIGHT, -165, STATUS_BAR_Y);
     lv_obj_set_style_radius(btn_refresh, 12, 0);
     lv_obj_add_event_cb(btn_refresh, refresh_btn_cb, LV_EVENT_CLICKED, NULL);
     lbl_btn_refresh = lv_label_create(btn_refresh);
     lv_label_set_text(lbl_btn_refresh, tr(l, STR_UPDATE_BTN));
-    lv_obj_set_style_text_font(lbl_btn_refresh, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(lbl_btn_refresh, &lv_font_montserrat_20, 0);
     lv_obj_center(lbl_btn_refresh);
     lv_obj_t *btn_setup = lv_button_create(scr_main);
-    lv_obj_set_size(btn_setup, 115, 44);
-    lv_obj_align(btn_setup, LV_ALIGN_TOP_RIGHT, -30, 18);
+    lv_obj_set_size(btn_setup, 115, STATUS_BAR_HEIGHT);
+    lv_obj_align(btn_setup, LV_ALIGN_TOP_RIGHT, -30, STATUS_BAR_Y);
     lv_obj_set_style_bg_color(btn_setup, lv_color_hex(0x334155), 0);
     lv_obj_set_style_radius(btn_setup, 12, 0);
     lv_obj_add_event_cb(btn_setup, open_setup_cb, LV_EVENT_CLICKED, NULL);
     lbl_btn_setup = lv_label_create(btn_setup);
     lv_label_set_text(lbl_btn_setup, tr(l, STR_SETUP_BTN));
-    lv_obj_set_style_text_font(lbl_btn_setup, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(lbl_btn_setup, &lv_font_montserrat_20, 0);
     lv_obj_center(lbl_btn_setup);
     // Linke Spalte oben: Aktuelles Wetter + ENV.III Innenklima (400 x 248 px)
     card_current = lv_obj_create(scr_main);
@@ -1598,12 +2352,11 @@ void buildDashboard()
     lv_obj_set_style_radius(card_alert, 12, 0);
     lv_obj_set_scrollable(card_alert, false);
     lbl_alert = lv_label_create(card_alert);
-    lv_label_set_text(lbl_alert, tr(l, STR_DWD_CHECKING));
-    lv_label_set_long_mode(lbl_alert, LV_LABEL_LONG_SCROLL_CIRCULAR);
     lv_obj_set_width(lbl_alert, 372);
     lv_obj_set_style_text_font(lbl_alert, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(lbl_alert, lv_color_hex(0xDCFCE7), 0);
     lv_obj_align(lbl_alert, LV_ALIGN_LEFT_MID, 4, 0);
+    setDwdMarqueeText(lbl_alert, tr(l, STR_DWD_CHECKING));
     // Linke Spalte Mitte 2: Eigenes Müllkalender-Banner (400 x 44 px, Hellblau / Sonnengelb)
     card_trash = lv_obj_create(scr_main);
     lv_obj_set_size(card_trash, 400, 44);
@@ -1642,11 +2395,15 @@ void buildDashboard()
         lv_obj_set_style_text_font(lbl_st_price1[i], &lv_font_montserrat_20, 0);
         lv_obj_set_style_text_color(lbl_st_price1[i], lv_color_hex(0xFFFFFF), 0);
         lv_obj_set_pos(lbl_st_price1[i], 8, yBase + 28);
+        lv_obj_set_width(lbl_st_price1[i], 175);
+        lv_label_set_long_mode(lbl_st_price1[i], LV_LABEL_LONG_CLIP);
         lbl_st_price2[i] = lv_label_create(card_fuel);
         lv_label_set_text(lbl_st_price2[i], "");
         lv_obj_set_style_text_font(lbl_st_price2[i], &lv_font_montserrat_20, 0);
         lv_obj_set_style_text_color(lbl_st_price2[i], lv_color_hex(0xFBBF24), 0);
         lv_obj_set_pos(lbl_st_price2[i], 195, yBase + 28);
+        lv_obj_set_width(lbl_st_price2[i], 175);
+        lv_label_set_long_mode(lbl_st_price2[i], LV_LABEL_LONG_CLIP);
         if (i == 0)
         {
             lv_obj_t *sep = lv_obj_create(card_fuel);

@@ -8,6 +8,8 @@
 // GLOBALE ZUSTANDSVARIABLEN
 // ==========================================
 AppConfig appCfg;
+extern lv_obj_t *scr_main;
+extern lv_obj_t *scr_compact;
 FoundStation searchResults[10];
 int searchResultCount = 0;
 String localNtpServer = "";
@@ -128,9 +130,12 @@ void setup()
     lv_indev_set_read_cb(indev, my_touchpad_read);
 
     buildDashboard();
+    buildCompactDashboard();
     buildSetupScreen();
     applyActiveTheme();
     applyActiveLanguage();
+    applyLargeTextMode();
+    lv_screen_load(appCfg.dashboard_mode == 2 ? scr_compact : scr_main);
 
     updateEnv3Sensor();
     updateBatteryLabel();

@@ -16,9 +16,11 @@
 
 extern lv_obj_t *lbl_city_header;
 extern lv_obj_t *lbl_status;
+extern lv_obj_t *compact_weather_icon;
 extern lv_obj_t *lbl_cur_temp;
 extern lv_obj_t *lbl_cur_desc;
 extern lv_obj_t *lbl_indoor_env;
+extern lv_obj_t *compact_indoor_env;
 extern lv_obj_t *lbl_cur_details;
 extern lv_obj_t *icon_cur_container;
 extern lv_obj_t *card_alert;
@@ -88,6 +90,8 @@ void updateEnv3Sensor()
             hasEnv3Sensor = false;
             if (lbl_indoor_env)
                 lv_obj_set_hidden(lbl_indoor_env, true);
+            if (compact_indoor_env)
+                lv_obj_set_hidden(compact_indoor_env, true);
             if (lbl_cur_details)
                 lv_obj_set_pos(lbl_cur_details, 10, 146);
         }
@@ -131,6 +135,13 @@ void updateEnv3Sensor()
                 lv_label_set_text(lbl_indoor_env, inBuf);
                 lv_obj_set_hidden(lbl_indoor_env, false);
             }
+            if (compact_indoor_env)
+            {
+                char compactInBuf[48];
+                snprintf(compactInBuf, sizeof(compactInBuf), tr(appCfg.lang_idx, STR_INDOOR_FMT), env3Temp, env3Hum);
+                lv_label_set_text(compact_indoor_env, compactInBuf);
+                lv_obj_set_hidden(compact_indoor_env, false);
+            }
             if (lbl_cur_details)
             {
                 lv_obj_set_pos(lbl_cur_details, 10, 174);
@@ -155,6 +166,30 @@ void loadSettings()
     appCfg.fuel2 = prefs.getString("fuel2", "diesel");
     appCfg.theme_idx = prefs.getUChar("theme", 0);
     appCfg.lang_idx = prefs.getUChar("lang", 0);
+    appCfg.large_text_mode = prefs.getBool("large_text", false);
+    uint8_t legacyDashboardMode = prefs.getUChar("dash_mode", 0);
+    if (legacyDashboardMode == 2)
+    {
+        appCfg.dashboard_mode = 2;
+        appCfg.large_text_mode = false;
+    }
+    else if (legacyDashboardMode == 1)
+    {
+        if (appCfg.large_text_mode)
+        {
+            appCfg.dashboard_mode = 1;
+        }
+        else
+        {
+            appCfg.dashboard_mode = 2;
+        }
+    }
+    else
+    {
+        appCfg.dashboard_mode = 0;
+        if (appCfg.large_text_mode)
+            appCfg.dashboard_mode = 1;
+    }
     appCfg.trash_note = prefs.getString("trash", "");
     appCfg.brightness_active = prefs.getUChar("bright_active", BRIGHTNESS_DAY);
     appCfg.brightness_dim = prefs.getUChar("bright_dim", BRIGHTNESS_IDLE);
@@ -166,6 +201,8 @@ void loadSettings()
         appCfg.theme_idx = 0;
     if (appCfg.lang_idx > 2)
         appCfg.lang_idx = 0;
+    if (appCfg.dashboard_mode > 2)
+        appCfg.dashboard_mode = 0;
     if (appCfg.brightness_active < 5)
         appCfg.brightness_active = 5;
     if (appCfg.brightness_dim > appCfg.brightness_active)
@@ -211,6 +248,8 @@ void saveSettings()
     prefs.putString("fuel2", appCfg.fuel2);
     prefs.putUChar("theme", appCfg.theme_idx);
     prefs.putUChar("lang", appCfg.lang_idx);
+    prefs.putBool("large_text", appCfg.large_text_mode);
+    prefs.putUChar("dash_mode", appCfg.dashboard_mode);
     prefs.putString("trash", appCfg.trash_note);
     prefs.putUChar("bright_active", appCfg.brightness_active);
     prefs.putUChar("bright_dim", appCfg.brightness_dim);
@@ -520,10 +559,10 @@ bool lookupCityCoordinates(const String &cityName, String &outMsg)
 static const char *formatFuelLabel(const String &fuelType)
 {
     if (fuelType == "e5")
-        return "E5";
+        return appCfg.large_text_mode ? "E05" : "E5";
     if (fuelType == "e10")
-        return "E10";
-    return "Diesel";
+        return appCfg.large_text_mode ? "E10" : "E10";
+    return appCfg.large_text_mode ? "DSL" : "Diesel";
 }
 void searchNearbyStations()
 {
@@ -667,11 +706,11 @@ void fetchFuelPrices()
             lv_label_set_text(lbl_st_name[i], titleStr.c_str());
             char b1[32], b2[32];
             if (p1Vals[i] < 90.0f)
-                snprintf(b1, sizeof(b1), "%s: %.3f EUR", f1Label, p1Vals[i]);
+                snprintf(b1, sizeof(b1), "%s: %.3f", f1Label, p1Vals[i]);
             else
                 snprintf(b1, sizeof(b1), "%s: ---", f1Label);
             if (p2Vals[i] < 90.0f)
-                snprintf(b2, sizeof(b2), "%s: %.3f EUR", f2Label, p2Vals[i]);
+                snprintf(b2, sizeof(b2), "%s: %.3f", f2Label, p2Vals[i]);
             else
                 snprintf(b2, sizeof(b2), "%s: ---", f2Label);
             lv_label_set_text(lbl_st_price1[i], b1);
@@ -883,13 +922,13 @@ void fetchWeatherAlerts()
         else if (strcmp(severity, "severe") == 0 || strcmp(severity, "extreme") == 0)
             bgCol = 0xDC2626;
         lv_obj_set_style_bg_color(card_alert, lv_color_hex(bgCol), 0);
-        lv_label_set_text(lbl_alert, headline);
+        setDwdMarqueeText(lbl_alert, headline);
         lv_obj_set_style_text_color(lbl_alert, lv_color_hex(0xFFFFFF), 0);
     }
     else
     {
         lv_obj_set_style_bg_color(card_alert, lv_color_hex(0x166534), 0);
-        lv_label_set_text(lbl_alert, tr(appCfg.lang_idx, STR_DWD_NONE));
+        setDwdMarqueeText(lbl_alert, tr(appCfg.lang_idx, STR_DWD_NONE));
         lv_obj_set_style_text_color(lbl_alert, lv_color_hex(0xDCFCE7), 0);
     }
 }
@@ -1074,6 +1113,8 @@ void fetchAllData()
     uint32_t wCol = 0xFFFFFF;
     getWeatherStyle(curCode, wDesc, wCol);
     drawWeatherIcon(icon_cur_container, curCode, 1.15f);
+    if (compact_weather_icon)
+        drawWeatherIcon(compact_weather_icon, curCode, 2.0f);
     char buf[32];
     snprintf(buf, sizeof(buf), "%.1f C", curTemp);
     lv_label_set_text(lbl_cur_temp, buf);
@@ -1188,4 +1229,5 @@ void fetchAllData()
         snprintf(statusBuf, sizeof(statusBuf), "%s", tr(l, STR_NOW));
     }
     lv_label_set_text(lbl_status, statusBuf);
+    syncCompactDashboard();
 }
